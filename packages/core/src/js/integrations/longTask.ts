@@ -1,4 +1,5 @@
 import type { Client, Event, Integration, Span } from '@sentry/core';
+import type { AppStateStatus } from 'react-native';
 
 import {
   debug,
@@ -7,24 +8,28 @@ import {
   getSpanDescendants,
   hasSpansEnabled,
   metrics,
+  SEMANTIC_ATTRIBUTE_SENTRY_OP,
   SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN,
+  SEMANTIC_ATTRIBUTE_SENTRY_SEGMENT_NAME,
   spanToJSON,
   startInactiveSpan,
   timestampInSeconds,
 } from '@sentry/core';
+import { AppState } from 'react-native';
 
+import type { ReactNativeClient } from '../client';
+
+import { _getAppStartEndTimestampMs } from '../tracing/integrations/appStart';
 import { getCurrentReactNativeTracingIntegration } from '../tracing/reactnativetracing';
 import { defaultIdleOptions, SPAN_THREAD_NAME, SPAN_THREAD_NAME_JAVASCRIPT } from '../tracing/span';
 import { createSpanJSON } from '../tracing/utils';
+import { isRootSpan } from '../utils/span';
 import { RN_GLOBAL_OBJ } from '../utils/worldwide';
 
 const INTEGRATION_NAME = 'LongTask';
 
 const METRIC_NAME = 'react_native.long_task.duration';
-const METRIC_OPTIONS = {
-  unit: 'millisecond',
-  attributes: { [SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: 'auto.react_native.long_task' },
-};
+const METRIC_ORIGIN = 'auto.react_native.long_task';
 const SPAN_OP = 'ui.long-task';
 const SPAN_NAME = 'JS thread blocked';
 const SPAN_ORIGIN = 'auto.ui.long_task';
@@ -35,6 +40,10 @@ const SPAN_ATTRIBUTES = {
 
 /** Caps the memory of long tasks kept for transactions that have not ended yet. */
 const MAX_BUFFERED_LONG_TASKS = 100;
+/** Long tasks that wait for the app start end are reported without the phase after this delay. */
+const APP_START_END_DEADLINE_MS = 30_000;
+/** Caps the memory of the context history and of the long tasks that wait for the app start end. */
+const MAX_HISTORY_LENGTH = 50;
 
 /** Options for {@link longTaskIntegration}. */
 export interface LongTaskOptions {
@@ -62,14 +71,37 @@ export interface LongTaskOptions {
 }
 
 interface LongTask {
+  /** In seconds, on the SDK clock. */
   startTimestamp: number;
+  /** In seconds, on the SDK clock. */
   endTimestamp: number;
+}
+
+interface LongTaskMetric {
+  /** In seconds, on the SDK clock. */
+  startTimestamp: number;
+  durationMs: number;
+}
+
+interface Change<T> {
+  /** In seconds, on the SDK clock. */
+  timestamp: number;
+  value: T;
+}
+
+interface RootSpanRecord {
+  span: Span;
+  /** In seconds, on the SDK clock. */
+  endTimestamp?: number;
 }
 
 /**
  * Reports JS thread long tasks as the `react_native.long_task.duration` distribution metric,
  * independently of tracing. With the `spans` option, it also adds the long tasks that overlap
  * a transaction as `ui.long-task` child spans.
+ *
+ * Each metric has the route, the foreground state, the app start phase and the root span
+ * at the time the task started.
  *
  * Requires React Native 0.82 or newer on the New Architecture.
  * In other environments, the integration does nothing.
@@ -102,8 +134,10 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
           return;
         }
 
+        const reportMetric = reportMetrics ? createMetricReporter(client) : undefined;
+
         const record = (entries: ReadonlyArray<{ startTime: number; duration: number }>, openRootSpan?: Span): void => {
-          // Entry times use the `performance.now()` clock. Converting them relative to now matches span
+          // Entry times use the `performance.now()` clock. Converting them relative to now matches the SDK
           // timestamps also when the SDK ignores an unreliable `performance.timeOrigin`.
           const nowSeconds = timestampInSeconds();
           const nowMs = performance.now();
@@ -112,14 +146,12 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
             if (duration < minDurationMs) {
               continue;
             }
-            if (reportMetrics) {
-              metrics.distribution(METRIC_NAME, duration, METRIC_OPTIONS);
-            }
+            const startTimestamp = nowSeconds - (nowMs - startTime) / 1000;
+            reportMetric?.({ startTimestamp, durationMs: duration });
             if (!reportSpans) {
               continue;
             }
 
-            const startTimestamp = nowSeconds - (nowMs - startTime) / 1000;
             const endTimestamp = startTimestamp + duration / 1000;
             if (
               openRootSpan &&
@@ -195,6 +227,127 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
       return event;
     },
   };
+};
+
+/**
+ * React Native delivers long task entries with idle priority, which can be long after the task ends.
+ * The returned function reads the context from its history at the start time of the task.
+ */
+const createMetricReporter = (client: Client): ((longTask: LongTaskMetric) => void) => {
+  const routes: Change<string>[] = [];
+  const appStates: Change<AppStateStatus>[] = [{ timestamp: -Infinity, value: AppState.currentState }];
+  const rootSpans: RootSpanRecord[] = [];
+  let waitingForAppStartEnd: LongTaskMetric[] | undefined = [];
+
+  const report = ({ startTimestamp, durationMs }: LongTaskMetric): void => {
+    const attributes: Record<string, string | boolean> = { [SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: METRIC_ORIGIN };
+
+    const route = valueAt(routes, startTimestamp);
+    if (route) {
+      attributes.route = route;
+    }
+
+    const appState = valueAt(appStates, startTimestamp);
+    if (appState && appState !== 'unknown') {
+      attributes['app.in_foreground'] = appState === 'active';
+    }
+
+    const appStartEndMs = _getAppStartEndTimestampMs();
+    if (appStartEndMs !== undefined) {
+      attributes['app.start_phase'] = startTimestamp * 1000 < appStartEndMs ? 'app_start' : 'steady_state';
+    }
+
+    const rootSpan = rootSpanAt(rootSpans, startTimestamp);
+    if (rootSpan) {
+      const { description, op } = spanToJSON(rootSpan);
+      if (description) {
+        attributes[SEMANTIC_ATTRIBUTE_SENTRY_SEGMENT_NAME] = description;
+      }
+      if (op) {
+        attributes[SEMANTIC_ATTRIBUTE_SENTRY_OP] = op;
+      }
+    }
+
+    metrics.distribution(METRIC_NAME, durationMs, { unit: 'millisecond', attributes });
+  };
+
+  const reportWaitingForAppStartEnd = (): void => {
+    const longTasks = waitingForAppStartEnd ?? [];
+    waitingForAppStartEnd = undefined;
+    longTasks.forEach(report);
+  };
+
+  const rnClient = client as ReactNativeClient;
+  rnClient.on('currentRouteChange', (route: string) => {
+    push(routes, { timestamp: timestampInSeconds(), value: route });
+  });
+  rnClient.on('appStartEnd', reportWaitingForAppStartEnd);
+  const appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
+    push(appStates, { timestamp: timestampInSeconds(), value: state });
+  });
+  client.on('spanStart', (span: Span) => {
+    if (isRootSpan(span)) {
+      push(rootSpans, { span });
+    }
+  });
+  client.on('spanEnd', (span: Span) => {
+    const record = isRootSpan(span) && rootSpans.find(r => r.span === span);
+    if (record) {
+      record.endTimestamp = spanToJSON(span).timestamp;
+    }
+  });
+
+  // Without the app start end, the phase of a task is unknown. The tasks wait for it until the deadline.
+  const appStartEndDeadline = setTimeout(reportWaitingForAppStartEnd, APP_START_END_DEADLINE_MS);
+
+  client.on('close', () => {
+    appStateSubscription.remove();
+    clearTimeout(appStartEndDeadline);
+    reportWaitingForAppStartEnd();
+  });
+
+  return longTask => {
+    if (waitingForAppStartEnd && _getAppStartEndTimestampMs() === undefined) {
+      waitingForAppStartEnd.push(longTask);
+      if (waitingForAppStartEnd.length > MAX_HISTORY_LENGTH) {
+        report(waitingForAppStartEnd.shift()!);
+      }
+    } else {
+      reportWaitingForAppStartEnd();
+      report(longTask);
+    }
+  };
+};
+
+const push = <T>(list: T[], item: T): void => {
+  list.push(item);
+  if (list.length > MAX_HISTORY_LENGTH) {
+    list.shift();
+  }
+};
+
+const valueAt = <T>(changes: Change<T>[], timestamp: number): T | undefined => {
+  for (let i = changes.length - 1; i >= 0; i--) {
+    const change = changes[i];
+    if (change && change.timestamp <= timestamp) {
+      return change.value;
+    }
+  }
+  return undefined;
+};
+
+const rootSpanAt = (records: RootSpanRecord[], timestamp: number): Span | undefined => {
+  for (let i = records.length - 1; i >= 0; i--) {
+    const record = records[i];
+    if (
+      record &&
+      spanToJSON(record.span).start_timestamp <= timestamp &&
+      (record.endTimestamp === undefined || timestamp < record.endTimestamp)
+    ) {
+      return record.span;
+    }
+  }
+  return undefined;
 };
 
 const getOpenRootSpan = (): Span | undefined => {
