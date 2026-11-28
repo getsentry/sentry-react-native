@@ -21,6 +21,7 @@
     "set-test-dsn-ios": "scripts/set-dsn-ios.mjs",
     "test-android-manual": "scripts/test-android-manual.sh",
     "test-android-auto": "scripts/test-android-auto.sh",
+    "test-android-native": "scripts/test-android-native.sh",
     "test-ios-manual": "scripts/test-ios-manual.sh",
     "test-ios-auto": "scripts/test-ios-auto.sh",
     "lint": "npx oxlint",

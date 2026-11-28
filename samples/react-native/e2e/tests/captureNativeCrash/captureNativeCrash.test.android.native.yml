@@ -1,0 +1,21 @@
+appId: io.sentry.reactnative.sample
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+
+# App launches on ErrorsTab (first tab)
+# Wait a moment for the screen to fully load
+- waitForAnimationToEnd:
+    timeout: 2000
+
+- scrollUntilVisible:
+    element: "Crash in Android Cpp"
+    timeout: 10000
+    direction: DOWN
+- tapOn: "Crash in Android Cpp"
+
+# Don't relaunch: the crash service must send the crash on its own
+- extendedWaitUntil:
+    notVisible: "Crash in Android Cpp"
+    timeout: 15000

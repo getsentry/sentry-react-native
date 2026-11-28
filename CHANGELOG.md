@@ -6,6 +6,13 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
+## Unreleased
+
+### Features
+
+- Add experimental, opt-in out-of-process crash reporting on Android
+  - To enable it, set `SENTRY_NATIVE_BACKEND=native` in `android/gradle.properties` or in the build environment. A crash service then sends native crashes at crash time, instead of on the next launch.
+
 ## 8.37.0
 
 ### Features
