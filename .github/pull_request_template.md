@@ -29,7 +29,7 @@ Include a link to Sentry when applicable:
 - [ ] I updated the docs if needed.
 - [ ] I updated the wizard if needed.
 - [ ] All tests passing.
-- [ ] Public API changes reviewed by another Mobile SDK team member or implemented according to the [develop docs](https://develop.sentry.dev/) spec.
+- [ ] Public API changes reviewed by another Mobile SDK team member or implemented according to the [develop docs](https://develop.sentry.dev/) spec. Changes to the API report (`packages/core/etc/sentry-react-native.api.md`) are linked in the Danger comment.
 - [ ] No breaking changes.
 
 ## :crystal_ball: Next steps
