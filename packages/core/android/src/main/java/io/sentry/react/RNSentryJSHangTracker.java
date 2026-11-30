@@ -39,7 +39,7 @@ final class RNSentryJSHangTracker {
   interface Sampler {
     /** Samples the JS thread and returns the Hermes trace, or null. An interrupt ends it early. */
     @Nullable
-    String sample(long durationMs);
+    RNSentryHermesSampler.Trace sample(long durationMs);
   }
 
   interface Capturer {
@@ -176,13 +176,15 @@ final class RNSentryJSHangTracker {
   }
 
   private void reportHang(final long timeoutIntervalMs, final @Nullable String bundleDebugId) {
-    final @Nullable String trace = sampler.sample(STACK_SAMPLE_WINDOW_MS);
+    final @Nullable RNSentryHermesSampler.Trace trace = sampler.sample(STACK_SAMPLE_WINDOW_MS);
     if (Thread.currentThread().isInterrupted()) {
       return;
     }
     try {
       final List<SentryStackFrame> frames =
-          trace != null ? framesFromHermesTrace(trace) : Collections.emptyList();
+          trace != null
+              ? framesFromHermesTrace(trace.json, trace.fromProfile)
+              : Collections.emptyList();
       capturer.capture(createEvent(timeoutIntervalMs, frames, bundleDebugId));
     } catch (Throwable e) { // NOPMD - We don't want to crash in any case
       logger.log(SentryLevel.WARNING, "Failed to report JS thread hang.", e);
@@ -190,11 +192,12 @@ final class RNSentryJSHangTracker {
   }
 
   /**
-   * Returns the JS frames of the first sample with JS frames, from the caller to the callee. The
-   * sample starts at the hang, and the JS thread can recover during the window, so the oldest JS
-   * stack is the hang.
+   * Returns the JS frames of one sample, from the caller to the callee. A profile trace starts
+   * before the hang, so its newest JS stack is the hang. A sample of our own starts at the hang,
+   * and the JS thread can recover during the window, so its oldest JS stack is the hang.
    */
-  static @NotNull List<SentryStackFrame> framesFromHermesTrace(final @NotNull String trace) {
+  static @NotNull List<SentryStackFrame> framesFromHermesTrace(
+      final @NotNull String trace, final boolean newestFirst) {
     try {
       final JSONObject profile = new JSONObject(trace);
       final @Nullable JSONArray samples = profile.optJSONArray("samples");
@@ -202,7 +205,8 @@ final class RNSentryJSHangTracker {
       if (samples == null || stackFrames == null) {
         return Collections.emptyList();
       }
-      for (int i = 0; i < samples.length(); i++) {
+      for (int n = 0; n < samples.length(); n++) {
+        final int i = newestFirst ? samples.length() - 1 - n : n;
         final @Nullable JSONObject sample = samples.optJSONObject(i);
         if (sample == null) {
           continue;

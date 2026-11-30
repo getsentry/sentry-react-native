@@ -54,7 +54,7 @@ class RNSentryJSHangTrackerTest {
         sampler: RNSentryJSHangTracker.Sampler =
             RNSentryJSHangTracker.Sampler {
                 samples.incrementAndGet()
-                trace
+                RNSentryHermesSampler.Trace(trace, false)
             },
     ): RNSentryJSHangTracker =
         RNSentryJSHangTracker(
@@ -157,7 +157,7 @@ class RNSentryJSHangTrackerTest {
                         sampleInterrupted.set(true)
                         Thread.currentThread().interrupt()
                     }
-                    trace
+                    RNSentryHermesSampler.Trace(trace, false)
                 },
             )
         tracker.start(300, null)
@@ -187,7 +187,7 @@ class RNSentryJSHangTrackerTest {
 
     @Test
     fun `takes the oldest JS stack and leaves out native and root frames`() {
-        val frames = RNSentryJSHangTracker.framesFromHermesTrace(trace)
+        val frames = RNSentryJSHangTracker.framesFromHermesTrace(trace, false)
 
         assertEquals(listOf("main", "work"), frames.map { it.function })
         assertEquals(1, frames[0].lineno)
@@ -199,13 +199,37 @@ class RNSentryJSHangTrackerTest {
 
     @Test
     fun `gives no frames for an invalid trace`() {
-        assertTrue(RNSentryJSHangTracker.framesFromHermesTrace("not json").isEmpty())
-        assertTrue(RNSentryJSHangTracker.framesFromHermesTrace("""{"samples":"x"}""").isEmpty())
+        assertTrue(RNSentryJSHangTracker.framesFromHermesTrace("not json", false).isEmpty())
+        assertTrue(RNSentryJSHangTracker.framesFromHermesTrace("""{"samples":"x"}""", false).isEmpty())
+    }
+
+    @Test
+    fun `takes the newest JS stack of a profile trace and the oldest of an own sample`() {
+        val growingTrace =
+            """
+            {
+              "samples": [{ "sf": 2, "tid": "7", "ts": "1000" }, { "sf": 3, "tid": "7", "ts": "2000" }],
+              "stackFrames": {
+                "1": { "name": "[root]", "category": "root" },
+                "2": { "name": "main(app:///index.android.bundle:1:1)", "category": "JavaScript", "parent": 1 },
+                "3": { "name": "work(app:///index.android.bundle:1:1)", "category": "JavaScript", "parent": 2 }
+              }
+            }
+            """.trimIndent()
+
+        assertEquals(
+            listOf("main", "work"),
+            RNSentryJSHangTracker.framesFromHermesTrace(growingTrace, true).map { it.function },
+        )
+        assertEquals(
+            listOf("main"),
+            RNSentryJSHangTracker.framesFromHermesTrace(growingTrace, false).map { it.function },
+        )
     }
 
     @Test
     fun `creates a handled JS hang event with the bundle Debug ID`() {
-        val frames = RNSentryJSHangTracker.framesFromHermesTrace(trace)
+        val frames = RNSentryJSHangTracker.framesFromHermesTrace(trace, false)
 
         val event = RNSentryJSHangTracker.createEvent(2000, frames, "debug-id")
 

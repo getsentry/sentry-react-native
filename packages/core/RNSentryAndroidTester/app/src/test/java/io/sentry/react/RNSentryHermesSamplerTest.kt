@@ -1,5 +1,6 @@
 package io.sentry.react
 
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +24,7 @@ class RNSentryHermesSamplerTest {
     val folder = TemporaryFolder()
 
     private val calls = CopyOnWriteArrayList<String>()
+    private val dumps = ArrayDeque<String>()
 
     private val fakeProfiler =
         object : RNSentryHermesSampler.Profiler {
@@ -36,7 +38,7 @@ class RNSentryHermesSamplerTest {
 
             override fun dumpSampledTraceToFile(path: String) {
                 calls.add("dump")
-                File(path).writeText("""{"samples":[]}""")
+                File(path).writeText(dumps.removeFirstOrNull() ?: """{"samples":[]}""")
             }
         }
 
@@ -56,7 +58,8 @@ class RNSentryHermesSamplerTest {
         val trace = RNSentryHermesSampler.sample(10, folder.root)
 
         assertEquals(listOf("enable", "disable", "dump"), calls)
-        assertEquals("""{"samples":[]}""", trace!!.trim())
+        assertEquals("""{"samples":[]}""", trace!!.json.trim())
+        assertFalse(trace.fromProfile)
         assertTrue(folder.root.listFiles()!!.isEmpty())
     }
 
@@ -107,12 +110,64 @@ class RNSentryHermesSamplerTest {
     }
 
     @Test
-    fun `sample does not touch the sampler while a profile runs`() {
+    fun `sample dumps the running profile without turning the sampler off`() {
         RNSentryHermesSampler.startProfiling()
         calls.clear()
 
-        assertNull(RNSentryHermesSampler.sample(10, folder.root))
-        assertTrue(calls.isEmpty())
+        val trace = RNSentryHermesSampler.sample(10_000, folder.root)
+
+        assertEquals(listOf("dump"), calls)
+        assertTrue(trace!!.fromProfile)
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun `stopProfiling merges the samples dumped for hangs into the profile`() {
+        dumps.add(
+            """{"samples":[{"sf":1,"ts":"1"}],"stackFrames":{"0":{"name":"[root]"},"1":{"name":"a","parent":0}}}""",
+        )
+        dumps.add(
+            """{"samples":[{"sf":1,"ts":"2"}],"stackFrames":{"0":{"name":"[root]"},"1":{"name":"b","parent":0}}}""",
+        )
+        RNSentryHermesSampler.startProfiling()
+        RNSentryHermesSampler.sample(10, folder.root)
+
+        val merged = JSONObject(RNSentryHermesSampler.stopProfiling(folder.root).readText())
+
+        val samples = merged.getJSONArray("samples")
+        assertEquals(2, samples.length())
+        assertEquals(1, samples.getJSONObject(0).getInt("sf"))
+        assertEquals(3, samples.getJSONObject(1).getInt("sf"))
+        val frames = merged.getJSONObject("stackFrames")
+        assertEquals("a", frames.getJSONObject("1").getString("name"))
+        assertEquals("b", frames.getJSONObject("3").getString("name"))
+        assertEquals(2, frames.getJSONObject("3").getInt("parent"))
+    }
+
+    @Test
+    fun `a new profile drops the hang dumps of an earlier profile`() {
+        dumps.add("""{"samples":[{"sf":1}],"stackFrames":{"1":{"name":"old"}}}""")
+        dumps.add("""{"samples":[],"stackFrames":{}}""")
+        RNSentryHermesSampler.startProfiling()
+        RNSentryHermesSampler.sample(10, folder.root)
+        RNSentryHermesSampler.disableProfiling()
+
+        RNSentryHermesSampler.startProfiling()
+        val trace = RNSentryHermesSampler.stopProfiling(folder.root).readText()
+
+        assertEquals("""{"samples":[],"stackFrames":{}}""", trace.trim())
+    }
+
+    @Test
+    fun `stopProfiling keeps the last dump when a hang dump cannot be merged`() {
+        dumps.add("not json")
+        dumps.add("""{"samples":[{"sf":1}],"stackFrames":{"1":{"name":"b"}}}""")
+        RNSentryHermesSampler.startProfiling()
+        RNSentryHermesSampler.sample(10, folder.root)
+
+        val trace = RNSentryHermesSampler.stopProfiling(folder.root).readText()
+
+        assertEquals("""{"samples":[{"sf":1}],"stackFrames":{"1":{"name":"b"}}}""", trace.trim())
     }
 
     @Test
