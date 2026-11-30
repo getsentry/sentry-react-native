@@ -11,6 +11,15 @@
 ### Features
 
 - Add the route, the foreground state, the app start phase and the root span at the start of each task to the `react_native.long_task.duration` metric of `longTaskIntegration` ([#7119](https://github.com/getsentry/sentry-react-native/pull/7119))
+- Add the `captureThresholdMs` option to `longTaskIntegration` to capture a warning event with the breadcrumbs for each long task that reaches the threshold ([#XXXX](https://github.com/getsentry/sentry-react-native/pull/XXXX))
+  - The events are off by default. Each event has the breadcrumbs up to the end of the task, Sentry groups the events by the route at the start of the task, and an app launch captures at most 10 of these events.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    integrations: [Sentry.longTaskIntegration({ captureThresholdMs: 1000 })],
+  });
+  ```
 
 ## 8.37.0
 
