@@ -8,6 +8,10 @@
 
 ## Unreleased
 
+### Features
+
+- Report JS thread hangs as errors on Android with the experimental `enableJsHangTracking` option ([#7111](https://github.com/getsentry/sentry-react-native/pull/7111))
+
 ### Fixes
 
 - Fix a crash in the Hermes sampler thread (`invalid pthread_t passed to pthread_kill`) on Android when a profile runs during a reload on the New Architecture ([#7157](https://github.com/getsentry/sentry-react-native/pull/7157))
@@ -59,7 +63,6 @@
   // Show the PIN pad.
   Sentry.getReplay()?.resumeTouchTracking();
   ```
-- Report JS thread hangs as errors on Android with the experimental `enableJsHangTracking` option ([#7111](https://github.com/getsentry/sentry-react-native/pull/7111))
 
 ### Fixes
 
