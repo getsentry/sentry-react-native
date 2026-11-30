@@ -20,6 +20,11 @@ name: verify-pr spike
 # fetch job reads the events given in `fetch_without_ids` and `fetch_with_ids`,
 # expecting the run ids of that earlier run. `ref`, `pr`, `base_sha` and `flow`
 # are not needed then.
+#
+# Probe mode: with `probe_metric` set, the build job is skipped and the fetch
+# job makes one request for that metric's rows of the last 24 hours, to find
+# out whether the token can read metrics. It prints only the URL, the HTTP
+# status, the number of rows and the first row's keys, and uploads nothing.
 
 on:
   workflow_dispatch:
@@ -54,6 +59,10 @@ on:
         description: Fetch-only mode. Comma-separated ids (32 hex characters) of the "with" side's events, at most 5
         required: false
         type: string
+      probe_metric:
+        description: Probe mode. A metric name, such as react_native.long_task.duration; skips the build job
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -71,7 +80,7 @@ env:
 jobs:
   build:
     name: Build and run without and with the PR
-    if: ${{ inputs.fetch_run_id == '' }}
+    if: ${{ inputs.fetch_run_id == '' && inputs.probe_metric == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -273,8 +282,8 @@ jobs:
   fetch:
     name: Fetch the error events from Sentry
     needs: build
-    # In fetch-only mode the build job is skipped; otherwise it must pass.
-    if: ${{ !cancelled() && (inputs.fetch_run_id != '' || needs.build.result == 'success') }}
+    # In fetch-only and probe mode the build job is skipped; otherwise it must pass.
+    if: ${{ !cancelled() && (inputs.fetch_run_id != '' || inputs.probe_metric != '' || needs.build.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -292,6 +301,8 @@ jobs:
           FETCH_RUN_ID: ${{ inputs.fetch_run_id }}
           FETCH_WITHOUT_IDS: ${{ inputs.fetch_without_ids }}
           FETCH_WITH_IDS: ${{ inputs.fetch_with_ids }}
+          # Probe mode. Checked below before the request.
+          PROBE_METRIC: ${{ inputs.probe_metric }}
           FETCH_OUT: ${{ runner.temp }}/verify-pr-spike-events
         run: |
           """Reads each side's error events by id and keeps only the fields the check needs.
@@ -310,6 +321,7 @@ jobs:
           import sys
           import time
           import urllib.error
+          import urllib.parse
           import urllib.request
           from pathlib import Path
 
@@ -333,6 +345,13 @@ jobs:
           REFUSALS = (401, 403)
           EVENT_ID = re.compile(r"[0-9a-f]{32}")
           DIGITS = re.compile(r"[0-9]+")
+          # Probe mode: the org's Explore query endpoint with the tracemetrics dataset.
+          PROBE_ENDPOINT = f"/organizations/{ORG}/events/"
+          # Letters, digits, "_", "." and "-", such as react_native.long_task.duration: no
+          # space, quote or colon, so the name can't change the search query around it.
+          METRIC_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}")
+          PROBE_FIELDS = ("id", "trace", "timestamp", "metric.name", "metric.type", "value")
+          PROBE_ROWS = 5
           KEPT_TAG_PREFIXES = ("verify.", "turbo_module.")
           OUT = Path(os.environ["FETCH_OUT"])
 
@@ -537,7 +556,54 @@ jobs:
               }
 
 
+          def probe(metric_name, token):
+              """One request for the metric's rows of the last 24 hours.
+
+              Prints only the URL, the HTTP status, the number of rows and the first row's
+              keys: never a value or the response body.
+              """
+              params = urllib.parse.urlencode(
+                  [
+                      ("dataset", "tracemetrics"),
+                      ("project", PROJECT),
+                      ("statsPeriod", "24h"),
+                      ("query", f"metric.name:{metric_name}"),
+                      ("sort", "-timestamp"),
+                      ("per_page", str(PROBE_ROWS)),
+                      *(("field", field) for field in PROBE_FIELDS),
+                  ]
+              )
+              url = f"{API_URL}{PROBE_ENDPOINT}?{params}"
+              request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+              try:
+                  with OPENER.open(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                      body = json.loads(response.read())
+              except urllib.error.HTTPError as error:
+                  # Also a refused redirect: NoRedirect turns it into an HTTPError.
+                  error.close()
+                  print(f"{url}: HTTP {error.code}", flush=True)
+                  sys.exit(f"probe: HTTP {error.code}")
+              except OSError as error:
+                  print(f"{url}: {type(error).__name__}", flush=True)
+                  sys.exit(f"probe: {type(error).__name__}")
+              rows = body.get("data") or []
+              print(f"{url}: HTTP 200", flush=True)
+              print(f"rows: {len(rows)}", flush=True)
+              print(f"first row keys: {', '.join(sorted(rows[0])) if rows else 'none'}", flush=True)
+
+
           def main():
+              metric_name = os.environ["PROBE_METRIC"]
+              if metric_name:
+                  if os.environ["FETCH_RUN_ID"]:
+                      sys.exit("invalid inputs: probe_metric and fetch_run_id are exclusive")
+                  if not METRIC_NAME.fullmatch(metric_name):
+                      sys.exit("invalid inputs: probe_metric is not a metric name")
+                  token = os.environ.get("SENTRY_AUTH_TOKEN", "")
+                  if not token:
+                      sys.exit("SENTRY_AUTH_TOKEN is empty")
+                  probe(metric_name, token)
+                  return
               try:
                   checked = sides()
               except ValueError as error:
@@ -566,7 +632,8 @@ jobs:
 
 
       - name: Upload the fetched fields
-        if: ${{ always() }}
+        # Probe mode writes no files.
+        if: ${{ always() && inputs.probe_metric == '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: verify-pr-spike-events
