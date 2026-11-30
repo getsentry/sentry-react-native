@@ -144,8 +144,6 @@ export const appRegistryIntegration: () => Integration & {
     onRunApplication: (callback: () => void) => void;
 };
 
-// Warning: (ae-forgotten-export) The symbol "AppStartIntegration" needs to be exported by the entry point index.d.ts
-//
 // @public
 export const appStartIntegration: (input?: {
     standalone?: boolean;
@@ -196,7 +194,6 @@ export interface BaseReactNativeOptions {
     enableUserInteractionBreadcrumbs?: boolean;
     enableUserInteractionTracing?: boolean;
     enableWatchdogTerminationTracking?: boolean;
-    // Warning: (ae-forgotten-export) The symbol "SharedExperimentsSubset" needs to be exported by the entry point index.d.ts
     _experiments?: SharedExperimentsSubset & {
         [key: string]: unknown;
         replaysSessionSampleRate?: number;
@@ -344,8 +341,6 @@ export { Exception }
 export interface ExpoAsset {
     // (undocumented)
     fromModule(virtualAssetModule: number | string): ExpoAssetInstance;
-    // Warning: (ae-forgotten-export) The symbol "ExpoAssetInstance" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     loadAsync(moduleId: number | number[] | string | string[]): Promise<ExpoAssetInstance[]>;
 }
@@ -362,10 +357,6 @@ export interface ExpoImage {
     clearDiskCache?(): Promise<boolean>;
     // (undocumented)
     clearMemoryCache?(): Promise<boolean>;
-    // Warning: (ae-forgotten-export) The symbol "ExpoImageSource" needs to be exported by the entry point index.d.ts
-    // Warning: (ae-forgotten-export) The symbol "ExpoImageLoadOptions" needs to be exported by the entry point index.d.ts
-    // Warning: (ae-forgotten-export) The symbol "ExpoImageRef" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     loadAsync(source: ExpoImageSource | string | number, options?: ExpoImageLoadOptions): Promise<ExpoImageRef>;
     // (undocumented)
@@ -380,8 +371,6 @@ export interface ExpoRouter {
     dismiss?: (count?: number) => void;
     // (undocumented)
     navigate?: (...args: unknown[]) => void;
-    // Warning: (ae-forgotten-export) The symbol "ExpoRouterHref" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     prefetch?: (href: ExpoRouterHref) => void | Promise<void>;
     // (undocumented)
@@ -417,8 +406,6 @@ export { FeatureFlagsIntegration }
 // @public
 export const featureFlagsIntegration: () => FeatureFlagsIntegration;
 
-// Warning: (ae-forgotten-export) The symbol "FeedbackButtonProps" needs to be exported by the entry point index.d.ts
-//
 // @beta @deprecated (undocumented)
 export class FeedbackButton extends React_2.Component<FeedbackButtonProps> {
     constructor(props: FeedbackButtonProps);
@@ -437,8 +424,6 @@ export interface FeedbackCallbacks {
     onSubmitSuccess: (data: FeedbackFormData) => void;
 }
 
-// Warning: (ae-forgotten-export) The symbol "FeedbackFormState" needs to be exported by the entry point index.d.ts
-//
 // @beta
 class FeedbackForm extends React_2.Component<FeedbackFormProps, FeedbackFormState> {
     constructor(props: FeedbackFormProps);
@@ -531,8 +516,6 @@ export interface FeedbackGeneralConfiguration {
     };
 }
 
-// Warning: (ae-forgotten-export) The symbol "FeedbackIntegration" needs to be exported by the entry point index.d.ts
-//
 // @public (undocumented)
 export const feedbackIntegration: (initOptions?: Partial<FeedbackFormProps> & {
     buttonOptions?: FeedbackButtonProps;
@@ -587,8 +570,6 @@ export function getActiveTurboModuleCall(): TurboModuleCall | undefined;
 
 export { getClient }
 
-// Warning: (ae-forgotten-export) The symbol "ReactNativeTracingIntegration" needs to be exported by the entry point index.d.ts
-//
 // @public
 export function getCurrentReactNativeTracingIntegration(): ReactNativeTracingIntegration | undefined;
 
@@ -618,8 +599,6 @@ export { getRootSpan }
 // @public
 export function getTurboModuleCallStack(): TurboModuleCall[];
 
-// Warning: (ae-forgotten-export) The symbol "GlobalErrorBoundaryState" needs to be exported by the entry point index.d.ts
-//
 // @public
 export class GlobalErrorBoundary extends React_2.Component<GlobalErrorBoundaryProps, GlobalErrorBoundaryState> {
     // (undocumented)
@@ -672,13 +651,8 @@ export { httpContextIntegration }
 
 // @public (undocumented)
 export interface ImagePicker {
-    // Warning: (ae-forgotten-export) The symbol "ReactNativeImageLibraryOptions" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     launchImageLibrary?: (options: ReactNativeImageLibraryOptions) => Promise<ImagePickerResponse>;
-    // Warning: (ae-forgotten-export) The symbol "ExpoImageLibraryOptions" needs to be exported by the entry point index.d.ts
-    // Warning: (ae-forgotten-export) The symbol "ImagePickerResponse" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     launchImageLibraryAsync?: (options?: ExpoImageLibraryOptions) => Promise<ImagePickerResponse>;
 }
@@ -748,8 +722,6 @@ export { Metric }
 
 export { metrics }
 
-// Warning: (ae-forgotten-export) The symbol "MobileReplayIntegration" needs to be exported by the entry point index.d.ts
-//
 // @public
 export const mobileReplayIntegration: (initOptions?: MobileReplayOptions) => MobileReplayIntegration;
 
@@ -863,8 +835,6 @@ export function pushTurboModuleCall(args: {
     scope?: Scope;
 }): number;
 
-// Warning: (ae-forgotten-export) The symbol "ReactNativeClientOptions" needs to be exported by the entry point index.d.ts
-//
 // @public
 export class ReactNativeClient extends Client<ReactNativeClientOptions> {
     constructor(options: ReactNativeClientOptions);
@@ -912,8 +882,6 @@ export interface ReactNativeNavigationOptions {
     routeChangeTimeoutMs?: number;
 }
 
-// Warning: (ae-forgotten-export) The symbol "ReactNativeTransportOptions" needs to be exported by the entry point index.d.ts
-//
 // @public
 export interface ReactNativeOptions extends Omit<Options<ReactNativeTransportOptions>, '_experiments' | 'dataCollection' | 'sendDefaultPii'>, BaseReactNativeOptions {
 }
@@ -938,7 +906,6 @@ export interface ReactNativeTracingOptions {
 
 // @public (undocumented)
 export interface ReactNativeWrapperOptions {
-    // Warning: (ae-forgotten-export) The symbol "ProfilerProps" needs to be exported by the entry point index.d.ts
     profilerProps?: Omit<ProfilerProps, 'updateProps' | 'children' | 'name'>;
     touchEventBoundaryProps?: TouchEventBoundaryProps;
 }
@@ -1167,8 +1134,6 @@ export const stallTrackingIntegration: (input?: {
     minimumStallThresholdMs?: number;
 }) => Integration;
 
-// Warning: (ae-forgotten-export) The symbol "defaultIdleOptions" needs to be exported by the entry point index.d.ts
-//
 // @public (undocumented)
 export const startIdleNavigationSpan: (startSpanOption: StartSpanOptions, input?: Partial<typeof defaultIdleOptions> & {
     isAppRestart?: boolean;
@@ -1351,12 +1316,6 @@ export function wrapTurboModule<T extends object>(name: string, module: T | null
     skip?: ReadonlyArray<string>;
     arch?: TurboModuleArch;
 }): T | null | undefined;
-
-// Warnings were encountered during analysis:
-//
-// src/js/tracing/reactnativetracing.ts:93:3 - (ae-forgotten-export) The symbol "ReactNativeTracingState" needs to be exported by the entry point index.d.ts
-// src/js/tracing/reactnavigation.ts:228:3 - (ae-forgotten-export) The symbol "RouteOverrideProvider" needs to be exported by the entry point index.d.ts
-// src/js/tracing/reactnavigation.ts:233:3 - (ae-forgotten-export) The symbol "UnsafeAction" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
