@@ -6,7 +6,9 @@ Builds the sample without the PR (its `packages/core` diff from $BASE_SHA
 reverse-applied) and with it, rebuilding `packages/core` in between so each APK
 bundles its own JavaScript, then runs the flow in $VERIFY_FLOW on each build
 with the run ids the workflow passes in. Records timings, disk usage and bundle
-checks. The fetch job finds the events by run id; no event id leaves this job.
+checks. After each flow it reads the ids of the error events the app sent from
+the device log; the `outputs` step hands them to the fetch job, one
+comma-separated list per side.
 
 Each subcommand is one workflow step. Results go to $RUNNER_TEMP/verify-pr-spike,
 which the workflow uploads.
@@ -16,6 +18,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +62,9 @@ REACT_OUTPUTS = (
 BUNDLE_STRING = "verify.run_id"
 # Time for queued envelopes to be sent after the flow, before the next install.
 SEND_WAIT_SECONDS = 30
+# The sample's beforeSend log line (samples/react-native/src/App.tsx), one per
+# error event the JavaScript SDK sends.
+BEFORE_SEND_EVENT_ID = re.compile(r"'Event beforeSend:', '([0-9a-f]{32})'")
 
 
 def load():
@@ -228,6 +234,11 @@ def adb(*args, **kwargs):
     return run(["adb", *args], **kwargs)
 
 
+def before_send_event_ids(logcat):
+    """Event ids from the beforeSend log lines, in order, without duplicates."""
+    return list(dict.fromkeys(BEFORE_SEND_EVENT_ID.findall(logcat)))
+
+
 def run_side(side, results):
     pr = os.environ["VERIFY_PR"]
     # Set by the workflow from github.run_id; the fetch job expects the same.
@@ -271,6 +282,7 @@ def run_side(side, results):
     (run_dir / f"{run_id}.logcat").write_text(logcat, encoding="utf-8")
     record["logcat_run_id_lines"] = logcat.count(run_id)
     record["logcat_envelopes_sent"] = logcat.count("Envelope sent successfully")
+    record["event_ids"] = before_send_event_ids(logcat)
     with (run_dir / "screencap.png").open("wb") as png:
         adb("exec-out", "screencap", "-p", stdout=png)
     # An all-black screenshot compresses to a few KB; a real one is much larger.
@@ -288,9 +300,19 @@ def cmd_run(_args):
     for side in SIDES:
         if run_side(side, results) != 0:
             failures.append(f"the Maestro flow failed for {side}")
+        if not results["runs"][side]["event_ids"]:
+            failures.append(f"no 'Event beforeSend:' event id in the device log for {side}")
         save(results)
     if failures:
         sys.exit("; ".join(failures))
+
+
+def cmd_outputs(_args):
+    """Writes each side's event ids as a job output, a comma-separated list."""
+    runs = load()["runs"]
+    with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+        for side in SIDES:
+            fh.write(f"{side}_event_ids={','.join(runs[side]['event_ids'])}\n")
 
 
 def cmd_summary(_args):
@@ -316,7 +338,8 @@ def main():
     commands = {
         "mark": cmd_mark, "disk": cmd_disk, "kvm": cmd_kvm, "flow": cmd_flow,
         "revert": cmd_revert, "restore": cmd_restore, "build": cmd_build,
-        "check-bundles": cmd_check_bundles, "run": cmd_run, "summary": cmd_summary,
+        "check-bundles": cmd_check_bundles, "run": cmd_run, "outputs": cmd_outputs,
+        "summary": cmd_summary,
     }
     for name, handler in commands.items():
         (sub.choices.get(name) or sub.add_parser(name)).set_defaults(handler=handler)
