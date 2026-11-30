@@ -1,6 +1,14 @@
 import type { Event, Metric } from '@sentry/core';
 
-import { getClient, startIdleSpan, startInactiveSpan, startSpanManual, timestampInSeconds } from '@sentry/core';
+import {
+  createTransport,
+  getClient,
+  resolvedSyncPromise,
+  startIdleSpan,
+  startInactiveSpan,
+  startSpanManual,
+  timestampInSeconds,
+} from '@sentry/core';
 import { AppState } from 'react-native';
 
 import type { LongTaskOptions } from '../../src/js/integrations/longTask';
@@ -48,6 +56,7 @@ describe('longTaskIntegration', () => {
     FakePerformanceObserver.supportedEntryTypes = ['longtask'];
     FakePerformanceObserver.instances = [];
     RN_GLOBAL_OBJ.PerformanceObserver = FakePerformanceObserver;
+    // Tasks wait until the app start ends. The `before the app start ends` tests cover the waiting.
     _setAppStartEndData({ timestampMs: 0, endFrames: null });
   });
 
@@ -532,13 +541,20 @@ describe('longTaskIntegration', () => {
         expect(metricAttributes()[0]).not.toHaveProperty('app.start_phase');
       });
 
-      it('reports the waiting tasks when the client closes', async () => {
-        setup();
+      it('sends the waiting tasks when the client closes', async () => {
+        const requestBodies: string[] = [];
+        setup(undefined, {
+          transport: () =>
+            createTransport({ recordDroppedEvent: () => undefined }, ({ body }) => {
+              requestBodies.push(typeof body === 'string' ? body : new TextDecoder().decode(body));
+              return resolvedSyncPromise({});
+            }),
+        });
         observer().emitEntries({ startTime: 0, duration: 300 });
 
         await getClient()?.close();
 
-        expect(beforeSendMetric).toHaveBeenCalledTimes(1);
+        expect(requestBodies.filter(body => body.includes('react_native.long_task.duration'))).toHaveLength(1);
       });
     });
   });

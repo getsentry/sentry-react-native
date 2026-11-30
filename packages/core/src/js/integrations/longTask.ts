@@ -2,6 +2,7 @@ import type { Client, Event, Integration, Span } from '@sentry/core';
 import type { AppStateStatus } from 'react-native';
 
 import {
+  _INTERNAL_flushMetricsBuffer,
   debug,
   getActiveSpan,
   getRootSpan,
@@ -300,10 +301,16 @@ const createMetricReporter = (client: Client): ((longTask: LongTaskMetric) => vo
   // Without the app start end, the phase of a task is unknown. The tasks wait for it until the deadline.
   const appStartEndDeadline = setTimeout(reportWaitingForAppStartEnd, APP_START_END_DEADLINE_MS);
 
+  // The client drains the metric buffer in an earlier `flush` hook, so the released tasks need a second drain.
+  client.on('flush', () => {
+    if (waitingForAppStartEnd?.length) {
+      reportWaitingForAppStartEnd();
+      _INTERNAL_flushMetricsBuffer(client);
+    }
+  });
   client.on('close', () => {
     appStateSubscription.remove();
     clearTimeout(appStartEndDeadline);
-    reportWaitingForAppStartEnd();
   });
 
   return longTask => {
