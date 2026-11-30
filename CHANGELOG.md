@@ -10,7 +10,7 @@
 
 ### Fixes
 
-- Keep Hermes `InternalBytecode.js` frames out of app on sentry.io, so they no longer drive issue grouping ([#7130](https://github.com/getsentry/sentry-react-native/issues/7130))
+- Keep Hermes `InternalBytecode.js` frames out of app on sentry.io, so they no longer drive issue grouping ([#7138](https://github.com/getsentry/sentry-react-native/pull/7138))
   - The frames are now sent as `app:///node_modules/hermes/InternalBytecode.js`. Issues whose grouping included these frames may regroup.
 
 ## 8.37.0
