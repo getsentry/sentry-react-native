@@ -9,6 +9,13 @@ export const ANDROID_DEFAULT_BUNDLE_NAME = 'app:///index.android.bundle';
 export const IOS_DEFAULT_BUNDLE_NAME = 'app:///main.jsbundle';
 
 /**
+ * Hermes runtime bytecode (promise/async helpers such as `tryCallOne` and `step`).
+ * The server recomputes `in_app` for `app:///` JavaScript frames from their path,
+ * so the `node_modules` segment is what keeps these frames out of app.
+ */
+const HERMES_INTERNAL_BYTECODE_FILENAME = 'app:///node_modules/hermes/InternalBytecode.js';
+
+/**
  * Creates React Native default rewrite frames integration
  * which appends app:// to the beginning of the filename
  * and removes file://, 'address at' prefixes, CodePush postfix,
@@ -47,9 +54,10 @@ export function createReactNativeRewriteFrames(): Integration {
       }
 
       // Hermes runtime bytecode is separate from the Expo application bundle.
+      // `in_app` is kept for `beforeSend` and other client-side consumers; the server derives it from the path.
       if (frame.filename === 'InternalBytecode.js' || frame.filename === '/InternalBytecode.js') {
         frame.in_app = false;
-        frame.filename = 'app:///InternalBytecode.js';
+        frame.filename = HERMES_INTERNAL_BYTECODE_FILENAME;
         return frame;
       }
 

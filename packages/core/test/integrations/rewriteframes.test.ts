@@ -898,14 +898,14 @@ describe('RewriteFrames', () => {
         expect(exception?.stacktrace?.frames).toEqual([
           { filename: 'native', function: 'apply', in_app: true },
           {
-            filename: 'app:///InternalBytecode.js',
+            filename: 'app:///node_modules/hermes/InternalBytecode.js',
             function: 'anonymous',
             lineno: 1,
             colno: 1875,
             in_app: false,
           },
           {
-            filename: 'app:///InternalBytecode.js',
+            filename: 'app:///node_modules/hermes/InternalBytecode.js',
             function: 'tryCallOne',
             lineno: 1,
             colno: 1181,
@@ -945,7 +945,7 @@ describe('RewriteFrames', () => {
       stacktrace: {
         frames: [
           {
-            filename: 'app:///InternalBytecode.js',
+            filename: 'app:///node_modules/hermes/InternalBytecode.js',
             function: 'anonymous',
             lineno: 139,
             colno: 27,
