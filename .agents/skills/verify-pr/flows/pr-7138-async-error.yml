@@ -1,0 +1,11 @@
+# Scenario for the #7138 verification: one captured async error whose stack has
+# Hermes InternalBytecode.js frames. "Capture Async Error" throws after an
+# `await` and captures the error, so the event carries the promise frames.
+appId: io.sentry.reactnative.sample
+---
+- runFlow: steps/launch.yml
+- runFlow:
+    file: steps/open-errors-screen-button.yml
+    env:
+      BUTTON: 'Capture Async Error'
+- takeScreenshot: async-error-captured

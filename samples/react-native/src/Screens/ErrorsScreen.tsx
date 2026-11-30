@@ -144,6 +144,19 @@ const ErrorsScreen = (_props: Props) => {
           }}
         />
         <Button
+          title="Capture Async Error"
+          onPress={async () => {
+            // Created after an `await`, so its stack has Hermes promise frames
+            // (InternalBytecode.js). Used by the verify-pr run for #7138.
+            try {
+              await Promise.resolve();
+              throw new Error('Async error after await');
+            } catch (error) {
+              Sentry.captureException(error);
+            }
+          }}
+        />
+        <Button
           title="Native Crash"
           onPress={() => {
             Sentry.nativeCrash();
