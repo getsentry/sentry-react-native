@@ -1,7 +1,10 @@
-import type { Client, Event, Integration, Span } from '@sentry/core';
+/* oxlint-disable eslint(max-lines) */
+import type { Client, Event, EventHint, Integration, Span } from '@sentry/core';
 import type { AppStateStatus } from 'react-native';
 
 import {
+  captureEvent,
+  dateTimestampInSeconds,
   debug,
   getActiveSpan,
   getRootSpan,
@@ -44,6 +47,11 @@ const MAX_BUFFERED_LONG_TASKS = 100;
 const APP_START_END_DEADLINE_MS = 30_000;
 /** Caps the memory of the context history and of the long tasks that wait for the app start end. */
 const MAX_HISTORY_LENGTH = 50;
+const MAX_EVENTS_PER_LAUNCH = 10;
+const EVENT_MESSAGE = 'JS thread blocked';
+const EVENT_FINGERPRINT = 'long-task';
+/** Marks the event hint of a long task event, so `processEvent` can drop the breadcrumbs after the task. */
+const LONG_TASK_EVENT_HINT = '__sentry_long_task__';
 
 /** Options for {@link longTaskIntegration}. */
 export interface LongTaskOptions {
@@ -68,6 +76,13 @@ export interface LongTaskOptions {
    * @default false
    */
   spans?: boolean;
+  /**
+   * Captures a warning event for each long task of at least this duration in milliseconds.
+   * The event has the breadcrumbs up to the end of the task, for example Redux actions, HTTP requests
+   * and navigation, and Sentry groups the events by the route at the start of the task.
+   * An app launch captures at most 10 of these events. Without this option, the SDK captures no events.
+   */
+  captureThresholdMs?: number;
 }
 
 interface LongTask {
@@ -103,22 +118,27 @@ interface RootSpanRecord {
  * Each metric has the route, the foreground state, the app start phase and the root span
  * at the time the task started.
  *
+ * With the `captureThresholdMs` option, it also captures a warning event with the breadcrumbs
+ * for each long task that reaches the threshold.
+ *
  * Requires React Native 0.82 or newer on the New Architecture.
  * In other environments, the integration does nothing.
  */
 export const longTaskIntegration = (options: LongTaskOptions = {}): Integration => {
-  const { minDurationMs = 200, sampleRate = 1, spans = false } = options;
+  const { minDurationMs = 200, sampleRate = 1, spans = false, captureThresholdMs } = options;
 
   const longTasks: LongTask[] = [];
   let readPendingLongTasks: (() => void) | undefined;
+  let capturedEvents = 0;
 
   return {
     name: INTEGRATION_NAME,
     setup(client: Client): void {
       const reportMetrics = client.getOptions().enableMetrics !== false;
       const reportSpans = spans && hasSpansEnabled(client.getOptions());
-      if (!reportMetrics && !reportSpans) {
-        debug.log(`[${INTEGRATION_NAME}] Metrics and spans are disabled, long tasks will not be reported.`);
+      const captureEvents = captureThresholdMs !== undefined;
+      if (!reportMetrics && !reportSpans && !captureEvents) {
+        debug.log(`[${INTEGRATION_NAME}] Metrics, spans and events are disabled, long tasks will not be reported.`);
         return;
       }
 
@@ -134,19 +154,35 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
           return;
         }
 
-        const reportMetric = reportMetrics ? createMetricReporter(client) : undefined;
+        const routes: Change<string>[] = [];
+        (client as ReactNativeClient).on('currentRouteChange', (route: string) => {
+          push(routes, { timestamp: timestampInSeconds(), value: route });
+        });
+
+        const reportMetric = reportMetrics ? createMetricReporter(client, routes) : undefined;
 
         const record = (entries: ReadonlyArray<{ startTime: number; duration: number }>, openRootSpan?: Span): void => {
           // Entry times use the `performance.now()` clock. Converting them relative to now matches the SDK
           // timestamps also when the SDK ignores an unreliable `performance.timeOrigin`.
           const nowSeconds = timestampInSeconds();
+          const nowDateSeconds = dateTimestampInSeconds();
           const nowMs = performance.now();
 
           for (const { startTime, duration } of entries) {
+            const startTimestamp = nowSeconds - (nowMs - startTime) / 1000;
+            if (
+              captureThresholdMs !== undefined &&
+              duration >= captureThresholdMs &&
+              capturedEvents < MAX_EVENTS_PER_LAUNCH
+            ) {
+              capturedEvents++;
+              // Breadcrumbs use the `Date.now()` clock, which can drift from the SDK clock.
+              const endDateTimestamp = nowDateSeconds - (nowMs - startTime - duration) / 1000;
+              captureLongTaskEvent(valueAt(routes, startTimestamp), duration, endDateTimestamp);
+            }
             if (duration < minDurationMs) {
               continue;
             }
-            const startTimestamp = nowSeconds - (nowMs - startTime) / 1000;
             reportMetric?.({ startTimestamp, durationMs: duration });
             if (!reportSpans) {
               continue;
@@ -189,7 +225,15 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
         debug.warn(`[${INTEGRATION_NAME}] Failed to observe long tasks.`, error);
       }
     },
-    processEvent(event: Event): Event {
+    processEvent(event: Event, hint: EventHint): Event {
+      if ((hint.data as Record<string, unknown> | undefined)?.[LONG_TASK_EVENT_HINT]) {
+        const taskEnd = event.timestamp ?? Infinity;
+        event.breadcrumbs = event.breadcrumbs?.filter(
+          ({ timestamp }) => timestamp === undefined || timestamp <= taskEnd,
+        );
+        return event;
+      }
+
       if (!readPendingLongTasks || event.type !== 'transaction') {
         return event;
       }
@@ -230,11 +274,29 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
 };
 
 /**
+ * The event is captured when React Native delivers the entry, so its timestamp is set to the end of the task.
+ */
+const captureLongTaskEvent = (route: string | undefined, durationMs: number, endDateTimestamp: number): void => {
+  captureEvent(
+    {
+      level: 'warning',
+      message: EVENT_MESSAGE,
+      timestamp: endDateTimestamp,
+      fingerprint: route ? [EVENT_FINGERPRINT, route] : [EVENT_FINGERPRINT],
+      contexts: {
+        long_task: { duration_ms: durationMs },
+        ...(route && { app: { view_names: [route] } }),
+      },
+    },
+    { data: { [LONG_TASK_EVENT_HINT]: true } },
+  );
+};
+
+/**
  * React Native delivers long task entries with idle priority, which can be long after the task ends.
  * The returned function reads the context from its history at the start time of the task.
  */
-const createMetricReporter = (client: Client): ((longTask: LongTaskMetric) => void) => {
-  const routes: Change<string>[] = [];
+const createMetricReporter = (client: Client, routes: Change<string>[]): ((longTask: LongTaskMetric) => void) => {
   const appStates: Change<AppStateStatus>[] = [{ timestamp: -Infinity, value: AppState.currentState }];
   const rootSpans: RootSpanRecord[] = [];
   let waitingForAppStartEnd: LongTaskMetric[] | undefined = [];
@@ -277,11 +339,7 @@ const createMetricReporter = (client: Client): ((longTask: LongTaskMetric) => vo
     longTasks.forEach(report);
   };
 
-  const rnClient = client as ReactNativeClient;
-  rnClient.on('currentRouteChange', (route: string) => {
-    push(routes, { timestamp: timestampInSeconds(), value: route });
-  });
-  rnClient.on('appStartEnd', reportWaitingForAppStartEnd);
+  (client as ReactNativeClient).on('appStartEnd', reportWaitingForAppStartEnd);
   const appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
     push(appStates, { timestamp: timestampInSeconds(), value: state });
   });

@@ -1,6 +1,14 @@
 import type { Event, Metric } from '@sentry/core';
 
-import { getClient, startIdleSpan, startInactiveSpan, startSpanManual, timestampInSeconds } from '@sentry/core';
+import {
+  addBreadcrumb,
+  captureMessage,
+  getClient,
+  startIdleSpan,
+  startInactiveSpan,
+  startSpanManual,
+  timestampInSeconds,
+} from '@sentry/core';
 import { AppState } from 'react-native';
 
 import type { LongTaskOptions } from '../../src/js/integrations/longTask';
@@ -540,6 +548,126 @@ describe('longTaskIntegration', () => {
 
         expect(beforeSendMetric).toHaveBeenCalledTimes(1);
       });
+    });
+  });
+
+  describe('events', () => {
+    const START_MS = 1_700_000_000_000;
+    let nowMs: number;
+
+    const observer = (): FakePerformanceObserver => FakePerformanceObserver.instances[0]!;
+    const advanceTo = (ms: number): void => {
+      nowMs = ms;
+    };
+    const sentEvents = async (): Promise<Event[]> => {
+      const client = getClient<TestClient>();
+      await client?.flush();
+      return client?.eventQueue.filter(event => event.type === undefined) ?? [];
+    };
+
+    beforeEach(() => {
+      nowMs = 0;
+      jest.spyOn(performance, 'now').mockImplementation(() => nowMs);
+      jest.spyOn(Date, 'now').mockImplementation(() => START_MS + nowMs);
+    });
+
+    it('captures a warning event for each long task at or above captureThresholdMs', async () => {
+      setup({ captureThresholdMs: 1_000 });
+
+      advanceTo(10_000);
+      observer().emitEntries({ startTime: 1_000, duration: 999 }, { startTime: 3_000, duration: 1_500 });
+
+      expect(await sentEvents()).toEqual([
+        expect.objectContaining({
+          level: 'warning',
+          message: 'JS thread blocked',
+          timestamp: (START_MS + 4_500) / 1000,
+          fingerprint: ['long-task'],
+          contexts: expect.objectContaining({ long_task: { duration_ms: 1_500 } }),
+        }),
+      ]);
+    });
+
+    it('does not capture events without captureThresholdMs', async () => {
+      setup();
+
+      observer().emit(5_000);
+
+      expect(await sentEvents()).toEqual([]);
+    });
+
+    it('keeps only the breadcrumbs up to the end of the task', async () => {
+      setup({ captureThresholdMs: 1_000 });
+
+      advanceTo(1_000);
+      addBreadcrumb({ message: 'before' });
+      advanceTo(2_500);
+      addBreadcrumb({ message: 'during' });
+      advanceTo(3_000);
+      addBreadcrumb({ message: 'at the end' });
+      advanceTo(4_000);
+      addBreadcrumb({ message: 'after' });
+      observer().emitEntries({ startTime: 2_000, duration: 1_000 });
+
+      const [event] = await sentEvents();
+      expect(event?.breadcrumbs?.map(({ message }) => message)).toEqual(['before', 'during', 'at the end']);
+    });
+
+    it('does not change the breadcrumbs of other events', async () => {
+      setup({ captureThresholdMs: 1_000 });
+
+      addBreadcrumb({ message: 'before' });
+      advanceTo(5_000);
+      addBreadcrumb({ message: 'after' });
+      captureMessage('other');
+      const [other] = await sentEvents();
+
+      expect(other?.breadcrumbs?.map(({ message }) => message)).toEqual(['before', 'after']);
+    });
+
+    it('groups the events by the route at the start of the task', async () => {
+      const tracing = reactNativeTracingIntegration();
+      setup(undefined, { integrations: [tracing, longTaskIntegration({ captureThresholdMs: 1_000 })] });
+
+      advanceTo(1_000);
+      tracing.setCurrentRoute('Home');
+      advanceTo(5_000);
+      tracing.setCurrentRoute('Settings');
+      advanceTo(10_000);
+      observer().emitEntries({ startTime: 2_000, duration: 1_000 });
+
+      expect(await sentEvents()).toEqual([
+        expect.objectContaining({
+          fingerprint: ['long-task', 'Home'],
+          contexts: expect.objectContaining({ app: expect.objectContaining({ view_names: ['Home'] }) }),
+        }),
+      ]);
+    });
+
+    it('captures events for tasks shorter than minDurationMs', async () => {
+      setup({ minDurationMs: 2_000, captureThresholdMs: 1_000 });
+
+      observer().emit(1_000);
+
+      expect(await sentEvents()).toHaveLength(1);
+      expect(beforeSendMetric).not.toHaveBeenCalled();
+    });
+
+    it('captures at most 10 events per launch', async () => {
+      setup({ captureThresholdMs: 1_000 });
+
+      observer().emit(...Array.from({ length: 11 }, () => 1_000));
+
+      expect(await sentEvents()).toHaveLength(10);
+      expect(beforeSendMetric).toHaveBeenCalledTimes(11);
+    });
+
+    it('captures events when metrics are disabled', async () => {
+      setup({ captureThresholdMs: 1_000 }, { enableMetrics: false });
+
+      observer().emit(1_000);
+
+      expect(await sentEvents()).toHaveLength(1);
     });
   });
 
