@@ -32,14 +32,17 @@ export function createSentryServer({ port = 8961 } = {}): {
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     let body: Buffer = Buffer.from([]);
 
-    const gunzip = createGunzip();
-    req.pipe(gunzip);
+    // The native crash daemon sends uncompressed envelopes.
+    const stream =
+      req.headers['content-encoding'] === 'gzip'
+        ? req.pipe(createGunzip())
+        : req;
 
-    gunzip.on('data', (chunk: Buffer) => {
+    stream.on('data', (chunk: Buffer) => {
       body = Buffer.concat([body, chunk]);
     });
 
-    gunzip.on('end', () => {
+    stream.on('end', () => {
       const request = {
         path: req.url,
         headers: req.headers,
@@ -130,6 +133,16 @@ export function containingEventWithMessage(message: string) {
         itemHeaderIsType(item[0], 'event') &&
         itemBodyIsEvent(item[1]) &&
         item[1].message === message,
+    );
+}
+
+export function containingEventWithExceptionType(type: string) {
+  return (envelope: Envelope) =>
+    envelope[1].some(
+      item =>
+        itemHeaderIsType(item[0], 'event') &&
+        itemBodyIsEvent(item[1]) &&
+        !!item[1].exception?.values?.some(value => value.type === type),
     );
 }
 

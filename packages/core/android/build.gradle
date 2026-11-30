@@ -186,11 +186,21 @@ android {
 }
 
 def sentryAndroidVersion = '8.66.0'
+def sentryNativeBackend = project.findProperty('SENTRY_NATIVE_BACKEND')
+        ?: providers.environmentVariable('SENTRY_NATIVE_BACKEND').getOrNull()
 
 dependencies {
     compileOnly files('libs/replay-stubs.jar')
     implementation 'com.facebook.react:react-native:+'
-    api "io.sentry:sentry-android:$sentryAndroidVersion"
+    if (sentryNativeBackend == 'native') {
+        // Both backends provide `libsentry.so`, so the out-of-process one replaces the inproc one.
+        api("io.sentry:sentry-android:$sentryAndroidVersion") {
+            exclude group: 'io.sentry', module: 'sentry-native-ndk'
+        }
+        api "io.sentry:sentry-android-ndk-outproc:$sentryAndroidVersion"
+    } else {
+        api "io.sentry:sentry-android:$sentryAndroidVersion"
+    }
     debugImplementation "io.sentry:sentry-spotlight:$sentryAndroidVersion"
 
     testImplementation 'junit:junit:4.13.2'
