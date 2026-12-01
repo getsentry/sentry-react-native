@@ -166,12 +166,20 @@ public class RNSentryModuleImpl {
   private final @NotNull SentryDateProvider dateProvider;
   private final @NotNull LoadClass loadClass;
 
+  // Set when the React instance is destroyed. A profile must not start after the cleanup, or the
+  // Hermes sampler stays on while the JS thread exits.
+  private final AtomicBoolean isDestroyed = new AtomicBoolean(false);
+
+  private final @Nullable RNSentryBeforeDestroyListener beforeDestroyListener;
+
   public RNSentryModuleImpl(ReactApplicationContext reactApplicationContext) {
     packageInfo = getPackageInfo(reactApplicationContext);
     this.reactApplicationContext = reactApplicationContext;
     this.emitNewFrameEvent = createEmitNewFrameEvent();
     this.dateProvider = new SentryAndroidDateProvider();
     this.loadClass = new LoadClass();
+    this.beforeDestroyListener =
+        RNSentryBeforeDestroyListener.register(reactApplicationContext, this::invalidate, logger);
   }
 
   private ReactApplicationContext getReactApplicationContext() {
@@ -1157,6 +1165,11 @@ public class RNSentryModuleImpl {
 
   public WritableMap startProfiling(boolean platformProfilers) {
     final WritableMap result = new WritableNativeMap();
+    if (isDestroyed.get()) {
+      result.putBoolean("started", false);
+      result.putString("error", "React instance is destroyed");
+      return result;
+    }
     if (androidProfiler.get() == null && platformProfilers) {
       initializeAndroidProfiler();
     }
@@ -1170,6 +1183,10 @@ public class RNSentryModuleImpl {
       // Mark profiling active immediately after enable() succeeds so a concurrent
       // invalidate() observes the running state even if androidProfiler.start() below throws.
       isProfiling.set(true);
+      // invalidate() can run between the check above and set(true), and then it saw no profile.
+      if (isDestroyed.get()) {
+        throw new IllegalStateException("React instance is destroyed");
+      }
       final AndroidProfiler profiler = androidProfiler.get();
       if (profiler != null) {
         profiler.start();
@@ -1278,18 +1295,23 @@ public class RNSentryModuleImpl {
   }
 
   /**
-   * Cleanup hook invoked from the module wrappers when the React instance is destroyed (e.g. Metro
-   * reload, orderly Activity teardown). Calls HermesSamplingProfiler.disable(), which synchronously
-   * joins the sampler's timer thread, so no pthread_kill can fire after the JS thread is torn down.
+   * Cleanup hook invoked when the React instance is destroyed (e.g. Metro reload, orderly Activity
+   * teardown). Calls HermesSamplingProfiler.disable(), which synchronously joins the sampler's
+   * timer thread, so no pthread_kill can fire after the JS thread is torn down.
    *
-   * <p>Correctness depends on RN invoking module invalidate() before joining the JS message queue
-   * thread. That is the documented contract for both old-arch CatalystInstance shutdown and
-   * new-arch TurboModule teardown.
+   * <p>The cleanup must run before React Native joins the JS message queue thread. Bridgeless
+   * ReactInstance.destroy() joins the JS thread before it invalidates the native modules, so there
+   * the before destroy listener of the React host calls this method first. The module wrappers call
+   * it again from invalidate(), which is early enough on the bridge (old-arch CatalystInstance
+   * shutdown).
    *
    * <p>See https://github.com/getsentry/sentry-react-native/issues/5441 and
    * https://github.com/facebook/hermes/issues/1853.
    */
   public void invalidate() {
+    if (!isDestroyed.getAndSet(true) && beforeDestroyListener != null) {
+      beforeDestroyListener.unregister();
+    }
     // Atomic gate: only one caller (invalidate vs stopProfiling vs a re-entrant invalidate)
     // wins the right to clean up; the rest no-op.
     if (!isProfiling.getAndSet(false)) {
