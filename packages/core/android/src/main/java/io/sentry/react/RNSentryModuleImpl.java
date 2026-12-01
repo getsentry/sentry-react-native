@@ -397,6 +397,10 @@ public class RNSentryModuleImpl {
     }
     try {
       jsHangTracker.start((long) timeoutIntervalMs, bundleDebugId);
+      // invalidate() can run between the check above and start(), and then it stopped nothing.
+      if (isDestroyed.get()) {
+        jsHangTracker.stop();
+      }
     } catch (Throwable e) { // NOPMD - We don't want to crash in any case
       logger.log(SentryLevel.WARNING, "Failed to start JS hang tracking.", e);
     }

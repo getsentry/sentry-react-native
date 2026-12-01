@@ -49,6 +49,15 @@ class RNSentryModuleJsHangTrackingTest {
     }
 
     @Test
+    fun `does not start JS hang tracking after invalidate`() {
+        module.invalidate()
+
+        module.startJsHangTracking(2000.0, null)
+
+        assertFalse(tracker.isRunning)
+    }
+
+    @Test
     fun `invalidate stops the tracker before the JS thread is destroyed`() {
         module.startJsHangTracking(2000.0, null)
 
