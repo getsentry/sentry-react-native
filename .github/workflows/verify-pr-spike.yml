@@ -1,4 +1,5 @@
 name: verify-pr spike
+run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metric == '' && format('verify-pr #{0}', inputs.pr) || 'verify-pr spike' }}"
 
 # Test workflow for #7127, to be replaced by the real verify-pr workflow. Started
 # by hand on main; the workflow file always comes from main, whatever `ref` is.
@@ -25,6 +26,12 @@ name: verify-pr spike
 # job makes one request for that metric's rows of the last 24 hours, to find
 # out whether the token can read metrics. It prints only the URL, the HTTP
 # status, the number of rows and the first row's keys, and uploads nothing.
+#
+# Concurrency and run name: build runs for the same `pr` share a group, so a
+# newer one cancels the one in progress, and show `verify-pr #<pr>` in the run
+# list. Fetch-only and probe runs keep a group of their own and the plain
+# `verify-pr spike` title, even when they are given a `pr` input, so they never
+# cancel a build.
 
 on:
   workflow_dispatch:
@@ -68,7 +75,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
+  group: ${{ github.workflow }}-${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metric == '' && format('pr-{0}', inputs.pr) || github.run_id }}
   cancel-in-progress: true
 
 env:
