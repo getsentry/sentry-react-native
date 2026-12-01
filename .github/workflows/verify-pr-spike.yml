@@ -25,6 +25,10 @@ name: verify-pr spike
 # job makes one request for that metric's rows of the last 24 hours, to find
 # out whether the token can read metrics. It prints only the URL, the HTTP
 # status, the number of rows and the first row's keys, and uploads nothing.
+#
+# Concurrency: build runs for the same `pr` share a group, so a newer one
+# cancels the one in progress. Fetch-only and probe runs have no `pr` input, so
+# each keeps a group of its own.
 
 on:
   workflow_dispatch:
@@ -68,7 +72,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
+  group: ${{ github.workflow }}-${{ inputs.pr != '' && format('pr-{0}', inputs.pr) || github.run_id }}
   cancel-in-progress: true
 
 env:
