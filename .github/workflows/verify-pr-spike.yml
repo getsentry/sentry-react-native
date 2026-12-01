@@ -1,4 +1,5 @@
 name: verify-pr spike
+run-name: ${{ inputs.pr != '' && format('verify-pr #{0}', inputs.pr) || 'verify-pr spike' }}
 
 # Test workflow for #7127, to be replaced by the real verify-pr workflow. Started
 # by hand on main; the workflow file always comes from main, whatever `ref` is.
