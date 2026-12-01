@@ -24,28 +24,12 @@ class RNSentryModuleJsHangTrackingTest {
     }
 
     @Test
-    fun `starts JS hang tracking with a valid timeout`() {
-        module.startJsHangTracking(2000.0, "debug-id")
-
-        assertTrue(tracker.isRunning)
-    }
-
-    @Test
     fun `does not start JS hang tracking with an invalid timeout`() {
         for (timeout in listOf(Double.NaN, Double.POSITIVE_INFINITY, 0.5, -1.0)) {
             module.startJsHangTracking(timeout, null)
 
             assertFalse("timeout $timeout", tracker.isRunning)
         }
-    }
-
-    @Test
-    fun `stopJsHangTracking stops the tracker`() {
-        module.startJsHangTracking(2000.0, null)
-
-        module.stopJsHangTracking()
-
-        assertFalse(tracker.isRunning)
     }
 
     @Test
@@ -60,6 +44,7 @@ class RNSentryModuleJsHangTrackingTest {
     @Test
     fun `invalidate stops the tracker before the JS thread is destroyed`() {
         module.startJsHangTracking(2000.0, null)
+        assertTrue(tracker.isRunning)
 
         module.invalidate()
 

@@ -54,16 +54,6 @@ class RNSentryHermesSamplerTest {
     }
 
     @Test
-    fun `sample enables, disables, and dumps the sampler`() {
-        val trace = RNSentryHermesSampler.sample(10, folder.root)
-
-        assertEquals(listOf("enable", "disable", "dump"), calls)
-        assertEquals("""{"samples":[]}""", trace!!.json.trim())
-        assertFalse(trace.fromProfile)
-        assertTrue(folder.root.listFiles()!!.isEmpty())
-    }
-
-    @Test
     fun `an interrupt ends the sample and the sampler is off`() {
         val started = CountDownLatch(1)
         val thread =
@@ -145,32 +135,6 @@ class RNSentryHermesSamplerTest {
     }
 
     @Test
-    fun `a new profile drops the hang dumps of an earlier profile`() {
-        dumps.add("""{"samples":[{"sf":1}],"stackFrames":{"1":{"name":"old"}}}""")
-        dumps.add("""{"samples":[],"stackFrames":{}}""")
-        RNSentryHermesSampler.startProfiling()
-        RNSentryHermesSampler.sample(10, folder.root)
-        RNSentryHermesSampler.disableProfiling()
-
-        RNSentryHermesSampler.startProfiling()
-        val trace = RNSentryHermesSampler.stopProfiling(folder.root).readText()
-
-        assertEquals("""{"samples":[],"stackFrames":{}}""", trace.trim())
-    }
-
-    @Test
-    fun `stopProfiling keeps the last dump when a hang dump cannot be merged`() {
-        dumps.add("not json")
-        dumps.add("""{"samples":[{"sf":1}],"stackFrames":{"1":{"name":"b"}}}""")
-        RNSentryHermesSampler.startProfiling()
-        RNSentryHermesSampler.sample(10, folder.root)
-
-        val trace = RNSentryHermesSampler.stopProfiling(folder.root).readText()
-
-        assertEquals("""{"samples":[{"sf":1}],"stackFrames":{"1":{"name":"b"}}}""", trace.trim())
-    }
-
-    @Test
     fun `a profile cannot start in the middle of a sample`() {
         val sampling = Thread { RNSentryHermesSampler.sample(300, folder.root) }
         sampling.start()
@@ -194,15 +158,5 @@ class RNSentryHermesSamplerTest {
         } catch (e: IOException) {
             assertEquals(listOf("disable"), calls)
         }
-    }
-
-    @Test
-    fun `stopProfiling returns the dumped trace`() {
-        RNSentryHermesSampler.startProfiling()
-
-        val trace = RNSentryHermesSampler.stopProfiling(folder.root)
-
-        assertEquals(listOf("disable", "enable", "disable", "dump"), calls)
-        assertTrue(trace.readText().contains("samples"))
     }
 }

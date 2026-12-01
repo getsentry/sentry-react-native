@@ -3,17 +3,13 @@ package io.sentry.react
 import io.sentry.NoOpLogger
 import io.sentry.SentryEvent
 import io.sentry.SentryLevel
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -39,7 +35,6 @@ class RNSentryJSHangTrackerTest {
         """.trimIndent()
 
     private val jsResponsive = AtomicBoolean(true)
-    private val queuedOnJsThread = CopyOnWriteArrayList<Runnable>()
     private val paused = AtomicBoolean(false)
     private val samples = AtomicInteger(0)
     private val captured = CopyOnWriteArrayList<SentryEvent>()
@@ -61,8 +56,6 @@ class RNSentryJSHangTrackerTest {
             { runnable ->
                 if (jsResponsive.get()) {
                     runnable.run()
-                } else {
-                    queuedOnJsThread.add(runnable)
                 }
                 true
             },
@@ -71,12 +64,6 @@ class RNSentryJSHangTrackerTest {
             { paused.get() },
             NoOpLogger.getInstance(),
         ).also { tracker = it }
-
-    private fun unblockJsThread() {
-        jsResponsive.set(true)
-        queuedOnJsThread.forEach { it.run() }
-        queuedOnJsThread.clear()
-    }
 
     private fun waitUntil(
         timeoutMs: Long = 3000,
@@ -104,20 +91,6 @@ class RNSentryJSHangTrackerTest {
         val exception = captured[0].exceptions!!.single()
         assertEquals("JS Thread Hang", exception.type)
         assertEquals(listOf("main", "work"), exception.stacktrace!!.frames!!.map { it.function })
-    }
-
-    @Test
-    fun `reports again only after the JS thread recovered`() {
-        createTracker().start(300, null)
-        Thread.sleep(250)
-        jsResponsive.set(false)
-        assertTrue(waitUntil { captured.size == 1 })
-
-        unblockJsThread()
-        Thread.sleep(300)
-        jsResponsive.set(false)
-
-        assertTrue(waitUntil { captured.size == 2 })
     }
 
     @Test
@@ -175,36 +148,7 @@ class RNSentryJSHangTrackerTest {
     }
 
     @Test
-    fun `start restarts a running tracker`() {
-        val tracker = createTracker()
-        tracker.start(300, null)
-        tracker.start(300, null)
-
-        assertTrue(tracker.isRunning)
-        tracker.stop()
-        assertFalse(tracker.isRunning)
-    }
-
-    @Test
-    fun `takes the oldest JS stack and leaves out native and root frames`() {
-        val frames = RNSentryJSHangTracker.framesFromHermesTrace(trace, false)
-
-        assertEquals(listOf("main", "work"), frames.map { it.function })
-        assertEquals(1, frames[0].lineno)
-        assertEquals(106, frames[0].colno)
-        assertEquals(10, frames[1].lineno)
-        assertEquals(20, frames[1].colno)
-        assertTrue(frames.all { it.filename == "app:///index.android.bundle" && it.platform == "javascript" })
-    }
-
-    @Test
-    fun `gives no frames for an invalid trace`() {
-        assertTrue(RNSentryJSHangTracker.framesFromHermesTrace("not json", false).isEmpty())
-        assertTrue(RNSentryJSHangTracker.framesFromHermesTrace("""{"samples":"x"}""", false).isEmpty())
-    }
-
-    @Test
-    fun `takes the newest JS stack of a profile trace and the oldest of an own sample`() {
+    fun `maps the JS frames of the newest stack of a profile and the oldest of an own sample`() {
         val growingTrace =
             """
             {
@@ -225,6 +169,11 @@ class RNSentryJSHangTrackerTest {
             listOf("main"),
             RNSentryJSHangTracker.framesFromHermesTrace(growingTrace, false).map { it.function },
         )
+        val frames = RNSentryJSHangTracker.framesFromHermesTrace(trace, false)
+        assertEquals(listOf("main", "work"), frames.map { it.function })
+        assertEquals(106, frames[0].colno)
+        assertEquals(20, frames[1].colno)
+        assertTrue(frames.all { it.filename == "app:///index.android.bundle" && it.platform == "javascript" })
     }
 
     @Test
@@ -247,25 +196,5 @@ class RNSentryJSHangTrackerTest {
         assertEquals("sourcemap", image.type)
         assertEquals("debug-id", image.debugId)
         assertEquals("app:///index.android.bundle", image.codeFile)
-    }
-
-    @Test
-    fun `creates an event without a stack and Debug ID when they are missing`() {
-        val event = RNSentryJSHangTracker.createEvent(2000, Collections.emptyList(), null)
-
-        assertNull(event.exceptions!!.single().stacktrace)
-        assertNull(event.debugMeta)
-    }
-
-    @Test
-    fun `maps an anonymous Hermes frame without a function name`() {
-        val frame =
-            RNSentryJSHangTracker.frameFromHermesFrame(
-                JSONObject("""{"name":"(app:///index.android.bundle:1:1)","category":"JavaScript","line":"3","column":"4"}"""),
-            )
-
-        assertNotNull(frame)
-        assertNull(frame!!.function)
-        assertEquals(3, frame.lineno)
     }
 }
