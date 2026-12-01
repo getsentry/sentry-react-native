@@ -11,12 +11,11 @@ import {
 } from '@sentry/core';
 import { AppState } from 'react-native';
 
+import type { ReactNativeClient } from '../../src/js/client';
 import type { LongTaskOptions } from '../../src/js/integrations/longTask';
 import type { TestClient, TestClientOptions } from '../mocks/client';
 
 import { longTaskIntegration } from '../../src/js/integrations/longTask';
-import { _clearAppStartEndData, _setAppStartEndData } from '../../src/js/tracing/integrations/appStart';
-import { reactNativeTracingIntegration } from '../../src/js/tracing/reactnativetracing';
 import { RN_GLOBAL_OBJ } from '../../src/js/utils/worldwide';
 import { setupTestClient } from '../mocks/client';
 
@@ -56,14 +55,11 @@ describe('longTaskIntegration', () => {
     FakePerformanceObserver.supportedEntryTypes = ['longtask'];
     FakePerformanceObserver.instances = [];
     RN_GLOBAL_OBJ.PerformanceObserver = FakePerformanceObserver;
-    // Tasks wait until the app start ends. The `before the app start ends` tests cover the waiting.
-    _setAppStartEndData({ timestampMs: 0, endFrames: null });
   });
 
   afterEach(() => {
     getClient()?.close();
     delete RN_GLOBAL_OBJ.PerformanceObserver;
-    _clearAppStartEndData();
     jest.restoreAllMocks();
     jest.useRealTimers();
   });
@@ -395,6 +391,7 @@ describe('longTaskIntegration', () => {
     };
     const metricAttributes = (): Array<Record<string, unknown> | undefined> =>
       beforeSendMetric.mock.calls.map(([metric]) => metric.attributes);
+    const emit = (hook: string, value: unknown): void => getClient<ReactNativeClient>()?.emit(hook, value);
     const changeAppState = (state: string): void => {
       const listener = (AppState.addEventListener as jest.Mock).mock.calls.at(-1)?.[1];
       listener(state);
@@ -407,44 +404,40 @@ describe('longTaskIntegration', () => {
       (AppState as { currentState: string }).currentState = 'active';
     });
 
-    it('adds the route at the start of each task', () => {
-      const tracing = reactNativeTracingIntegration();
-      setup(undefined, { integrations: [tracing, longTaskIntegration()] });
+    it('adds the route id at the start of each task', () => {
+      setup();
 
       advanceTo(1_000);
-      tracing.setCurrentRoute('Home');
+      emit('currentRouteChange', 'Home');
       advanceTo(2_000);
-      tracing.setCurrentRoute('Settings');
+      emit('currentRouteChange', 'Settings');
       advanceTo(5_000);
       observer().emitEntries(
         { startTime: 500, duration: 300 },
         { startTime: 1_500, duration: 300 },
-        {
-          startTime: 2_500,
-          duration: 300,
-        },
+        { startTime: 2_500, duration: 300 },
       );
 
       expect(metricAttributes()).toEqual([
-        expect.not.objectContaining({ route: expect.anything() }),
-        expect.objectContaining({ route: 'Home' }),
-        expect.objectContaining({ route: 'Settings' }),
+        expect.not.objectContaining({ 'router.navigation.route.id': expect.anything() }),
+        expect.objectContaining({ 'router.navigation.route.id': 'Home' }),
+        expect.objectContaining({ 'router.navigation.route.id': 'Settings' }),
       ]);
     });
 
     it('adds the context to the long tasks that a transaction reads before the observer delivers them', async () => {
-      const tracing = reactNativeTracingIntegration();
-      setup(undefined, { integrations: [tracing, longTaskIntegration({ spans: true })] });
+      setup({ spans: true });
+      emit('appStartEnd', START_MS);
 
       advanceTo(1_000);
-      tracing.setCurrentRoute('Home');
+      emit('currentRouteChange', 'Home');
       advanceTo(5_000);
       observer().takeRecords.mockReturnValueOnce([{ startTime: 1_500, duration: 300 }]);
       startInactiveSpan({ name: 'Screen', forceTransaction: true, startTime: at(1_000) }).end(at(2_000));
       await getClient()?.flush();
 
       expect(metricAttributes()).toEqual([
-        expect.objectContaining({ route: 'Home', 'app.start_phase': 'steady_state' }),
+        expect.objectContaining({ 'router.navigation.route.id': 'Home', 'app.start_phase': 'steady_state' }),
       ]);
     });
 
@@ -489,8 +482,8 @@ describe('longTaskIntegration', () => {
     });
 
     it('adds the app start phase of each task', () => {
-      _setAppStartEndData({ timestampMs: START_MS + 2_000, endFrames: null });
       setup();
+      emit('appStartEnd', START_MS + 2_000);
 
       advanceTo(5_000);
       observer().emitEntries({ startTime: 1_500, duration: 300 }, { startTime: 2_500, duration: 300 });
@@ -501,27 +494,54 @@ describe('longTaskIntegration', () => {
       ]);
     });
 
+    it('does not add the app start phase before the app start ends without app start tracking', () => {
+      setup();
+
+      observer().emitEntries({ startTime: 0, duration: 300 });
+
+      expect(metricAttributes()).toEqual([expect.not.objectContaining({ 'app.start_phase': expect.anything() })]);
+    });
+
     describe('before the app start ends', () => {
-      beforeEach(() => {
-        _clearAppStartEndData();
-      });
+      const setupWithAppStart = (clientOptions?: Partial<TestClientOptions>): void =>
+        setup(undefined, {
+          integrations: [{ name: 'AppStart' }, longTaskIntegration()],
+          enableAppStartTracking: true,
+          ...clientOptions,
+        });
 
       it('reports the waiting tasks with the phase when the app start ends', () => {
-        setup();
+        setupWithAppStart();
         advanceTo(1_000);
         observer().emitEntries({ startTime: 500, duration: 300 });
 
         expect(beforeSendMetric).not.toHaveBeenCalled();
 
         advanceTo(2_000);
-        _setAppStartEndData({ timestampMs: START_MS + 2_000, endFrames: null });
+        emit('appStartEnd', START_MS + 2_000);
 
         expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
       });
 
+      it('does not wait without the app start integration', () => {
+        setupWithAppStart({ integrations: [longTaskIntegration()] });
+
+        observer().emitEntries({ startTime: 0, duration: 300 });
+
+        expect(beforeSendMetric).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not wait when app start tracking is disabled', () => {
+        setupWithAppStart({ enableAppStartTracking: false });
+
+        observer().emitEntries({ startTime: 0, duration: 300 });
+
+        expect(beforeSendMetric).toHaveBeenCalledTimes(1);
+      });
+
       it('reports the waiting tasks without the phase after the deadline', () => {
         jest.useFakeTimers({ doNotFake: ['Date', 'performance'] });
-        setup();
+        setupWithAppStart();
         observer().emitEntries({ startTime: 0, duration: 300 });
 
         jest.advanceTimersByTime(30_000);
@@ -534,7 +554,7 @@ describe('longTaskIntegration', () => {
       });
 
       it('reports the oldest waiting task without the phase when more than 50 tasks wait', () => {
-        setup();
+        setupWithAppStart();
         observer().emitEntries(...Array.from({ length: 51 }, (_, index) => ({ startTime: index, duration: 300 })));
 
         expect(beforeSendMetric).toHaveBeenCalledTimes(1);
@@ -543,7 +563,7 @@ describe('longTaskIntegration', () => {
 
       it('sends the waiting tasks when the client closes', async () => {
         const requestBodies: string[] = [];
-        setup(undefined, {
+        setupWithAppStart({
           transport: () =>
             createTransport({ recordDroppedEvent: () => undefined }, ({ body }) => {
               requestBodies.push(typeof body === 'string' ? body : new TextDecoder().decode(body));

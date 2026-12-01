@@ -14,6 +14,7 @@ import {
   timestampInSeconds,
 } from '@sentry/core';
 
+import type { ReactNativeClient } from '../client';
 import type { UnsafeAction } from '../vendor/react-navigation/types';
 import type { PendingDeepLink } from './pendingDeepLink';
 import type { ReactNativeTracingIntegration } from './reactnativetracing';
@@ -846,6 +847,8 @@ export const reactNavigationIntegration = ({
     });
 
     tracing?.setCurrentRoute(routeName);
+    // The full path can contain IDs, so the long task metric gets the route name or the templated path.
+    getClient<ReactNativeClient>()?.emit('currentRouteChange', override?.templatedPath || route.name);
 
     pushRecentRouteKey(route.key);
     if (override?.templatedPath || useFullPathsForNavigationRoutes) {

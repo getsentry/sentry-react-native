@@ -1,3 +1,4 @@
+/* oxlint-disable eslint(max-lines) */
 import type { Client, Event, Integration, Span } from '@sentry/core';
 import type { AppStateStatus } from 'react-native';
 
@@ -19,8 +20,9 @@ import {
 import { AppState } from 'react-native';
 
 import type { ReactNativeClient } from '../client';
+import type { ReactNativeClientOptions } from '../options';
 
-import { _getAppStartEndTimestampMs } from '../tracing/integrations/appStart';
+import { INTEGRATION_NAME as APP_START_INTEGRATION_NAME } from '../tracing/integrations/appStart';
 import { getCurrentReactNativeTracingIntegration } from '../tracing/reactnativetracing';
 import { defaultIdleOptions, SPAN_THREAD_NAME, SPAN_THREAD_NAME_JAVASCRIPT } from '../tracing/span';
 import { createSpanJSON } from '../tracing/utils';
@@ -31,6 +33,7 @@ const INTEGRATION_NAME = 'LongTask';
 
 const METRIC_NAME = 'react_native.long_task.duration';
 const METRIC_ORIGIN = 'auto.react_native.long_task';
+const ATTRIBUTE_ROUTE_ID = 'router.navigation.route.id';
 const SPAN_OP = 'ui.long-task';
 const SPAN_NAME = 'JS thread blocked';
 const SPAN_ORIGIN = 'auto.ui.long_task';
@@ -84,6 +87,12 @@ interface LongTaskMetric {
   durationMs: number;
 }
 
+interface MetricReporter {
+  report(longTask: LongTaskMetric): void;
+  /** Reports the waiting long tasks without the app start phase and stops the waiting. */
+  stopWaiting(): void;
+}
+
 interface Change<T> {
   /** In seconds, on the SDK clock. */
   timestamp: number;
@@ -112,6 +121,7 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
 
   const longTasks: LongTask[] = [];
   let readPendingLongTasks: (() => void) | undefined;
+  let metricReporter: MetricReporter | undefined;
 
   return {
     name: INTEGRATION_NAME,
@@ -135,7 +145,7 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
           return;
         }
 
-        const reportMetric = reportMetrics ? createMetricReporter(client) : undefined;
+        metricReporter = reportMetrics ? createMetricReporter(client) : undefined;
 
         const record = (entries: ReadonlyArray<{ startTime: number; duration: number }>, openRootSpan?: Span): void => {
           // Entry times use the `performance.now()` clock. Converting them relative to now matches the SDK
@@ -148,7 +158,7 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
               continue;
             }
             const startTimestamp = nowSeconds - (nowMs - startTime) / 1000;
-            reportMetric?.({ startTimestamp, durationMs: duration });
+            metricReporter?.report({ startTimestamp, durationMs: duration });
             if (!reportSpans) {
               continue;
             }
@@ -188,6 +198,13 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
         }
       } catch (error) {
         debug.warn(`[${INTEGRATION_NAME}] Failed to observe long tasks.`, error);
+      }
+    },
+    afterAllSetup(client: Client): void {
+      // Only the app start integration reports the app start end, so without it the tasks do not wait.
+      const { enableAppStartTracking } = client.getOptions() as ReactNativeClientOptions;
+      if (!enableAppStartTracking || !client.getIntegrationByName(APP_START_INTEGRATION_NAME)) {
+        metricReporter?.stopWaiting();
       }
     },
     processEvent(event: Event): Event {
@@ -232,20 +249,21 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
 
 /**
  * React Native delivers long task entries with idle priority, which can be long after the task ends.
- * The returned function reads the context from its history at the start time of the task.
+ * The reporter reads the context from its history at the start time of the task.
  */
-const createMetricReporter = (client: Client): ((longTask: LongTaskMetric) => void) => {
+const createMetricReporter = (client: Client): MetricReporter => {
   const routes: Change<string>[] = [];
   const appStates: Change<AppStateStatus>[] = [{ timestamp: -Infinity, value: AppState.currentState }];
   const rootSpans: RootSpanRecord[] = [];
   let waitingForAppStartEnd: LongTaskMetric[] | undefined = [];
+  let appStartEndMs: number | undefined;
 
   const report = ({ startTimestamp, durationMs }: LongTaskMetric): void => {
     const attributes: Record<string, string | boolean> = { [SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: METRIC_ORIGIN };
 
     const route = valueAt(routes, startTimestamp);
     if (route) {
-      attributes.route = route;
+      attributes[ATTRIBUTE_ROUTE_ID] = route;
     }
 
     const appState = valueAt(appStates, startTimestamp);
@@ -253,7 +271,6 @@ const createMetricReporter = (client: Client): ((longTask: LongTaskMetric) => vo
       attributes['app.in_foreground'] = appState === 'active';
     }
 
-    const appStartEndMs = _getAppStartEndTimestampMs();
     if (appStartEndMs !== undefined) {
       attributes['app.start_phase'] = startTimestamp * 1000 < appStartEndMs ? 'app_start' : 'steady_state';
     }
@@ -279,10 +296,13 @@ const createMetricReporter = (client: Client): ((longTask: LongTaskMetric) => vo
   };
 
   const rnClient = client as ReactNativeClient;
-  rnClient.on('currentRouteChange', (route: string) => {
-    push(routes, { timestamp: timestampInSeconds(), value: route });
+  rnClient.on('currentRouteChange', (routeId: string) => {
+    push(routes, { timestamp: timestampInSeconds(), value: routeId });
   });
-  rnClient.on('appStartEnd', reportWaitingForAppStartEnd);
+  rnClient.on('appStartEnd', (timestampMs: number) => {
+    appStartEndMs = timestampMs;
+    reportWaitingForAppStartEnd();
+  });
   const appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
     push(appStates, { timestamp: timestampInSeconds(), value: state });
   });
@@ -313,16 +333,18 @@ const createMetricReporter = (client: Client): ((longTask: LongTaskMetric) => vo
     clearTimeout(appStartEndDeadline);
   });
 
-  return longTask => {
-    if (waitingForAppStartEnd && _getAppStartEndTimestampMs() === undefined) {
-      waitingForAppStartEnd.push(longTask);
-      if (waitingForAppStartEnd.length > MAX_HISTORY_LENGTH) {
-        report(waitingForAppStartEnd.shift()!);
+  return {
+    report: longTask => {
+      if (waitingForAppStartEnd) {
+        waitingForAppStartEnd.push(longTask);
+        if (waitingForAppStartEnd.length > MAX_HISTORY_LENGTH) {
+          report(waitingForAppStartEnd.shift()!);
+        }
+      } else {
+        report(longTask);
       }
-    } else {
-      reportWaitingForAppStartEnd();
-      report(longTask);
-    }
+    },
+    stopWaiting: reportWaitingForAppStartEnd,
   };
 };
 

@@ -53,7 +53,7 @@ import {
   getLatestChildSpanEndTimestamp,
 } from '../utils';
 
-const INTEGRATION_NAME = 'AppStart';
+export const INTEGRATION_NAME = 'AppStart';
 const APP_LOADED_INTEGRATION_NAME = 'AppLoaded';
 const EXTENDED_APP_START_INTEGRATION_NAME = 'ExtendedAppStart';
 
@@ -293,18 +293,7 @@ export function _setRootComponentCreationTimestampMs(timestampMs: number): void 
 export const _setAppStartEndData = (data: AppStartEndData): void => {
   appStartEndData && debug.warn('Overwriting already set app start end data.');
   appStartEndData = data;
-  getClient<ReactNativeClient>()?.emit('appStartEnd', data.timestampMs);
 };
-
-/**
- * Returns the app start end timestamp in milliseconds, when `Sentry.wrap`, `ReactNativeProfiler` or
- * `appLoaded()` has recorded it.
- *
- * @private
- */
-export function _getAppStartEndTimestampMs(): number | undefined {
-  return appStartEndData?.timestampMs;
-}
 
 /**
  * Updates only the endFrames on existing appStartEndData.
@@ -733,6 +722,7 @@ export const appStartIntegration = ({
     }
 
     appStartDataFlushed = true;
+    (_client as ReactNativeClient | undefined)?.emit('appStartEnd', appStartEndTimestampMs);
 
     const origin = isRecordedAppStartEndTimestampMsManual ? SPAN_ORIGIN_MANUAL_APP_START : SPAN_ORIGIN_AUTO_APP_START;
     // Standalone uses the Span V2 `app.start` op; non-standalone keeps the legacy `ui.load` op

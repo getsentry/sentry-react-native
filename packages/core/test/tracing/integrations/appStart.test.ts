@@ -1454,6 +1454,25 @@ describe('Extended App Start', () => {
     expect(event?.timestamp).toBeCloseTo(childEndSeconds, 1);
   });
 
+  it('emits appStartEnd with the extended end', async () => {
+    mockAppStart({ cold: true });
+    const { integration, client } = setupStandaloneIntegration();
+    const onAppStartEnd = jest.fn();
+    client.on('appStartEnd', onAppStartEnd);
+
+    integration.extendAppStart();
+    const child = startInactiveSpan({
+      parentSpan: integration.getExtendedAppStartSpan(),
+      op: 'app.init',
+      name: 'work',
+    });
+    child.end();
+    await integration.finishExtendedAppStart();
+
+    expect(onAppStartEnd).toHaveBeenCalledTimes(1);
+    expect(onAppStartEnd.mock.calls[0]?.[0]).toBeCloseTo((spanToJSON(child).timestamp as number) * 1000, -1);
+  });
+
   it('trims the end to the last child, not the finishExtendedAppStart() call time', async () => {
     mockAppStart({ cold: true });
     const { integration, client } = setupStandaloneIntegration();
@@ -1849,6 +1868,69 @@ describe('appLoaded() API', () => {
     const processed = (await integration.processEvent(event, {}, client)) as TransactionEvent;
     const appStartSpan = processed.spans?.find(s => s.op === APP_START_COLD_OP);
     expect(appStartSpan?.timestamp).toBeCloseTo(manualTimeSeconds, 1);
+  });
+
+  it('emits appStartEnd once with the appLoaded() end after an auto capture', async () => {
+    const now = Date.now();
+    const manualTimeSeconds = now / 1000 + 0.5;
+    const onAppStartEnd = jest.fn();
+    client.on('appStartEnd', onAppStartEnd);
+
+    mockFunction(timestampInSeconds).mockReturnValueOnce(now / 1000);
+    await _captureAppStart({ isManual: false });
+    mockFunction(timestampInSeconds).mockReturnValueOnce(manualTimeSeconds);
+    await _appLoaded();
+
+    expect(onAppStartEnd).not.toHaveBeenCalled();
+
+    mockFunction(NATIVE.fetchNativeAppStart).mockResolvedValue({
+      type: 'cold' as const,
+      app_start_timestamp_ms: now - 3000,
+      has_fetched: false,
+      spans: [],
+    });
+    const integration = makeIntegration();
+    integration.setFirstStartedActiveRootSpanId('span-hook');
+    await integration.processEvent(
+      {
+        type: 'transaction',
+        start_timestamp: now / 1000,
+        timestamp: now / 1000 + 2,
+        contexts: { trace: { span_id: 'span-hook', trace_id: 'trace' } },
+      },
+      {},
+      client,
+    );
+
+    expect(onAppStartEnd).toHaveBeenCalledTimes(1);
+    expect(onAppStartEnd.mock.calls[0]?.[0]).toBeCloseTo(manualTimeSeconds * 1000, -1);
+  });
+
+  it('emits appStartEnd with the bundle start when the app records no app start end', async () => {
+    const now = Date.now();
+    const onAppStartEnd = jest.fn();
+    client.on('appStartEnd', onAppStartEnd);
+
+    mockFunction(NATIVE.fetchNativeAppStart).mockResolvedValue({
+      type: 'cold' as const,
+      app_start_timestamp_ms: now - 3000,
+      has_fetched: false,
+      spans: [],
+    });
+    const integration = makeIntegration();
+    integration.setFirstStartedActiveRootSpanId('span-bundle');
+    await integration.processEvent(
+      {
+        type: 'transaction',
+        start_timestamp: now / 1000,
+        timestamp: now / 1000 + 2,
+        contexts: { trace: { span_id: 'span-bundle', trace_id: 'trace' } },
+      },
+      {},
+      client,
+    );
+
+    expect(onAppStartEnd).toHaveBeenCalledWith(now - 100 + 50);
   });
 
   it('prevents auto-capture from overriding when called before _captureAppStart', async () => {
