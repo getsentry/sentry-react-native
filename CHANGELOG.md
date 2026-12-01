@@ -6,6 +6,13 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
+## Unreleased
+
+### Fixes
+
+- Keep Hermes `InternalBytecode.js` frames out of app on sentry.io, so they no longer drive issue grouping ([#7138](https://github.com/getsentry/sentry-react-native/pull/7138))
+  - The frames are now sent as `app:///node_modules/hermes/InternalBytecode.js`. Issues whose grouping included these frames may regroup.
+
 ## 8.37.0
 
 ### Features
