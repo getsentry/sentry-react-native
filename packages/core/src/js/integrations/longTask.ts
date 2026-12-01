@@ -299,7 +299,7 @@ const createMetricReporter = (client: Client): MetricReporter => {
   rnClient.on('currentRouteChange', (routeId: string) => {
     push(routes, { timestamp: timestampInSeconds(), value: routeId });
   });
-  rnClient.on('appStartEnd', (timestampMs: number) => {
+  rnClient.on('appStartEnd', (timestampMs: number | undefined) => {
     appStartEndMs = timestampMs;
     reportWaitingForAppStartEnd();
   });
@@ -321,6 +321,7 @@ const createMetricReporter = (client: Client): MetricReporter => {
   // Without the app start end, the phase of a task is unknown. The tasks wait for it until the deadline.
   const appStartEndDeadline = setTimeout(reportWaitingForAppStartEnd, APP_START_END_DEADLINE_MS);
 
+  // A flush ends the wait for good, so `Sentry.flush()` or a fatal error sends the waiting tasks without the phase.
   // The client drains the metric buffer in an earlier `flush` hook, so the released tasks need a second drain.
   client.on('flush', () => {
     if (waitingForAppStartEnd?.length) {

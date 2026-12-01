@@ -16,6 +16,11 @@ import type { LongTaskOptions } from '../../src/js/integrations/longTask';
 import type { TestClient, TestClientOptions } from '../mocks/client';
 
 import { longTaskIntegration } from '../../src/js/integrations/longTask';
+import {
+  _clearAppStartEndData,
+  _setAppStartEndData,
+  appStartIntegration,
+} from '../../src/js/tracing/integrations/appStart';
 import { RN_GLOBAL_OBJ } from '../../src/js/utils/worldwide';
 import { setupTestClient } from '../mocks/client';
 
@@ -519,6 +524,20 @@ describe('longTaskIntegration', () => {
 
         advanceTo(2_000);
         emit('appStartEnd', START_MS + 2_000);
+
+        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
+      });
+
+      it('reports the waiting tasks with the phase when the first root span is not sampled', () => {
+        setupWithAppStart({ integrations: [appStartIntegration(), longTaskIntegration()], tracesSampleRate: 0 });
+        _setAppStartEndData({ timestampMs: START_MS + 2_000, endFrames: null });
+        advanceTo(1_000);
+        observer().emitEntries({ startTime: 500, duration: 300 });
+
+        expect(beforeSendMetric).not.toHaveBeenCalled();
+
+        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+        _clearAppStartEndData();
 
         expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
       });
