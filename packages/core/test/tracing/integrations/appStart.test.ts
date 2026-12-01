@@ -1184,6 +1184,54 @@ describe('App Start Integration', () => {
       expect(actualSecondEvent.measurements[APP_START_WARM_MEASUREMENT]).toBeDefined();
     });
 
+    it('emits appStartBegin on runApplication only after the app start of the run ended', async () => {
+      const { mockedOnRunApplication } = mockAppRegistryIntegration();
+      mockAppStart({ cold: true });
+      const client = new TestClient({ ...getDefaultTestClientOptions(), enableAppStartTracking: true });
+      const integration = appStartIntegration() as AppStartIntegrationTest;
+      integration.setup(client);
+      integration.afterAllSetup(client);
+      const onAppStartBegin = jest.fn();
+      client.on('appStartBegin', onAppStartBegin);
+      const runApplication = mockedOnRunApplication.mock.calls[0][0];
+
+      runApplication();
+      expect(onAppStartBegin).not.toHaveBeenCalled();
+
+      const event = getMinimalTransactionEvent();
+      integration.setFirstStartedActiveRootSpanId(event.contexts?.trace?.span_id);
+      await processEventWithIntegration(integration, event);
+      runApplication();
+
+      expect(onAppStartBegin).toHaveBeenCalledTimes(1);
+    });
+
+    it('emits appStartBegin on runApplication after an unsampled first root span ended the run', () => {
+      const { mockedOnRunApplication } = mockAppRegistryIntegration();
+      const client = new TestClient({
+        ...getDefaultTestClientOptions(),
+        enableAppStartTracking: true,
+        tracesSampleRate: 0,
+      });
+      setCurrentClient(client);
+      client.init();
+      const integration = appStartIntegration() as AppStartIntegrationTest;
+      integration.setup(client);
+      integration.afterAllSetup(client);
+      const onAppStartBegin = jest.fn();
+      const onAppStartEnd = jest.fn();
+      client.on('appStartBegin', onAppStartBegin);
+      client.on('appStartEnd', onAppStartEnd);
+      const runApplication = mockedOnRunApplication.mock.calls[0][0];
+
+      startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+      runApplication();
+      startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+
+      expect(onAppStartBegin).toHaveBeenCalledTimes(1);
+      expect(onAppStartEnd).toHaveBeenCalledTimes(2);
+    });
+
     it('Does not add app start span if app start end timestamp is before app start timestamp', async () => {
       mockAppStart({ cold: true, appStartEndTimestampMs: Date.now() - 1000 });
 

@@ -542,6 +542,22 @@ describe('longTaskIntegration', () => {
         expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
       });
 
+      it('waits again for the app start end of a new app run', () => {
+        setupWithAppStart();
+        emit('appStartEnd', START_MS + 1_000);
+
+        advanceTo(5_000);
+        emit('appStartBegin', undefined);
+        advanceTo(6_000);
+        observer().emitEntries({ startTime: 5_500, duration: 300 });
+
+        expect(beforeSendMetric).not.toHaveBeenCalled();
+
+        emit('appStartEnd', START_MS + 6_000);
+
+        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
+      });
+
       it('does not wait without the app start integration', () => {
         setupWithAppStart({ integrations: [longTaskIntegration()] });
 

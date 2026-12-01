@@ -416,8 +416,9 @@ export const appStartIntegration = ({
       // started) so a remount / hot reload starts fresh for the new run. The initial runApplication
       // (root mount) fires before the first capture starts, so both are false then and we correctly
       // wait. For the non-standalone path `standaloneAppStartCaptured` is always false, so this
-      // reduces to the original `appStartDataFlushed` check.
-      if (appStartDataFlushed || standaloneAppStartCaptured) {
+      // reduces to the original `appStartDataFlushed` check. An emitted app start end (for example from an
+      // unsampled first root span) also ends the run.
+      if (appStartDataFlushed || standaloneAppStartCaptured || appStartEndEmitted) {
         debug.log('[AppStartIntegration] Resetting app start state based on runApplication call.');
         // Mark a new app run. Any standalone attach still suspended at the native-data await (e.g. an
         // in-flight `finishExtendedAppStart()` from the previous run) detects the generation change
@@ -441,6 +442,8 @@ export const appStartIntegration = ({
           clearTimeout(extendDeadlineTimeout);
           extendDeadlineTimeout = undefined;
         }
+        // The long task integration waits for the app start end of the new run.
+        (client as ReactNativeClient).emit('appStartBegin');
       } else {
         debug.log(
           '[AppStartIntegration] Waiting for initial app start was flush, before updating based on runApplication call.',
