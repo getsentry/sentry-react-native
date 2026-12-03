@@ -1206,30 +1206,61 @@ describe('App Start Integration', () => {
       expect(onAppStartBegin).toHaveBeenCalledTimes(1);
     });
 
-    it('emits appStartBegin on runApplication after an unsampled first root span ended the run', () => {
-      const { mockedOnRunApplication } = mockAppRegistryIntegration();
-      const client = new TestClient({
-        ...getDefaultTestClientOptions(),
-        enableAppStartTracking: true,
-        tracesSampleRate: 0,
+    describe('with an unsampled first root span', () => {
+      let runApplication: () => void;
+      let onAppStartBegin: jest.Mock;
+      let onAppStartEnd: jest.Mock;
+
+      beforeEach(() => {
+        const { mockedOnRunApplication } = mockAppRegistryIntegration();
+        const client = new TestClient({
+          ...getDefaultTestClientOptions(),
+          enableAppStartTracking: true,
+          tracesSampleRate: 0,
+        });
+        setCurrentClient(client);
+        client.init();
+        const integration = appStartIntegration() as AppStartIntegrationTest;
+        integration.setup(client);
+        integration.afterAllSetup(client);
+        onAppStartBegin = jest.fn();
+        onAppStartEnd = jest.fn();
+        client.on('appStartBegin', onAppStartBegin);
+        client.on('appStartEnd', onAppStartEnd);
+        runApplication = mockedOnRunApplication.mock.calls[0][0];
+        _setAppStartEndData({ timestampMs: 1_000, endFrames: null });
       });
-      setCurrentClient(client);
-      client.init();
-      const integration = appStartIntegration() as AppStartIntegrationTest;
-      integration.setup(client);
-      integration.afterAllSetup(client);
-      const onAppStartBegin = jest.fn();
-      const onAppStartEnd = jest.fn();
-      client.on('appStartBegin', onAppStartBegin);
-      client.on('appStartEnd', onAppStartEnd);
-      const runApplication = mockedOnRunApplication.mock.calls[0][0];
 
-      startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
-      runApplication();
-      startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+      afterEach(() => {
+        _clearAppStartEndData();
+      });
 
-      expect(onAppStartBegin).toHaveBeenCalledTimes(1);
-      expect(onAppStartEnd).toHaveBeenCalledTimes(2);
+      it('emits appStartBegin on runApplication after the first root span ended the run', () => {
+        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+        runApplication();
+
+        expect(onAppStartBegin).toHaveBeenCalledTimes(1);
+        expect(onAppStartEnd).toHaveBeenCalledWith(1_000);
+      });
+
+      it('does not emit the app start end of the previous run for the new run', () => {
+        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+        runApplication();
+        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+
+        expect(onAppStartEnd).toHaveBeenCalledTimes(2);
+        expect(onAppStartEnd).toHaveBeenLastCalledWith(undefined);
+      });
+
+      it('emits the app start end recorded in the new run', () => {
+        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+        runApplication();
+        const newEndMs = timestampInSeconds() * 1000 + 500;
+        _setAppStartEndData({ timestampMs: newEndMs, endFrames: null });
+        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+
+        expect(onAppStartEnd).toHaveBeenLastCalledWith(newEndMs);
+      });
     });
 
     it('Does not add app start span if app start end timestamp is before app start timestamp', async () => {

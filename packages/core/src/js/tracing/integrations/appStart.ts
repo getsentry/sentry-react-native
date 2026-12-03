@@ -390,6 +390,7 @@ export const appStartIntegration = ({
   // of corrupting the new run's state.
   let appStartRunGeneration = 0;
   let appStartEndEmitted = false;
+  let appStartRunBeginMs: number | undefined = undefined;
 
   const setup = (client: Client): void => {
     _client = client;
@@ -426,6 +427,7 @@ export const appStartIntegration = ({
         appStartRunGeneration += 1;
         appStartDataFlushed = false;
         appStartEndEmitted = false;
+        appStartRunBeginMs = timestampInSeconds() * 1000;
         firstStartedActiveRootSpanId = undefined;
         firstStartedActiveRootSpan = undefined;
         isAppLoadedManuallyInvoked = false;
@@ -506,11 +508,18 @@ export const appStartIntegration = ({
    * Tells the long task integration the app start end, so it can report the tasks that wait for it.
    * Without a final end from a transaction, it uses the same fallback as the app start transaction.
    */
-  const emitAppStartEnd = (
-    timestampMs: number | undefined = appStartEndData?.timestampMs || getBundleStartTimestampMs(),
-  ): void => {
+  const emitAppStartEnd = (timestampMs: number | undefined = getFallbackAppStartEndMs()): void => {
     appStartEndEmitted = true;
     (_client as ReactNativeClient | undefined)?.emit('appStartEnd', timestampMs);
+  };
+
+  const getFallbackAppStartEndMs = (): number | undefined => {
+    const recordedEndMs = appStartEndData?.timestampMs;
+    if (appStartRunBeginMs === undefined) {
+      return recordedEndMs || getBundleStartTimestampMs();
+    }
+    // The bundle start and an end recorded in an earlier run are before this run.
+    return recordedEndMs && recordedEndMs >= appStartRunBeginMs ? recordedEndMs : undefined;
   };
 
   const failAppStartAttach = (): false => {
