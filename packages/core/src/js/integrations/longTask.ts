@@ -14,7 +14,7 @@ import {
 } from '@sentry/core';
 
 import { getCurrentReactNativeTracingIntegration } from '../tracing/reactnativetracing';
-import { defaultIdleOptions, SPAN_THREAD_NAME, SPAN_THREAD_NAME_JAVASCRIPT } from '../tracing/span';
+import { defaultIdleOptions, SPAN_THREAD_ID, SPAN_THREAD_NAME, SPAN_THREAD_NAME_JAVASCRIPT } from '../tracing/span';
 import { createSpanJSON } from '../tracing/utils';
 import { RN_GLOBAL_OBJ } from '../utils/worldwide';
 
@@ -69,7 +69,10 @@ interface LongTask {
 /**
  * Reports JS thread long tasks as the `react_native.long_task.duration` distribution metric,
  * independently of tracing. With the `spans` option, it also adds the long tasks that overlap
- * a transaction as `ui.long-task` child spans.
+ * a transaction as `ui.long-task` child spans. When UI profiling runs, Sentry shows the JS profile of each span.
+ *
+ * Long tasks are reported after they end, so they have no JS stack. For the stack of a long block,
+ * use `enableJsHangTracking`.
  *
  * Requires React Native 0.82 or newer on the New Architecture.
  * In other environments, the integration does nothing.
@@ -174,6 +177,8 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
         return event;
       }
 
+      // The transaction runs on the JS thread, so its thread id links the long tasks to the JS thread profile.
+      const threadId = trace.data?.[SPAN_THREAD_ID];
       for (const { startTimestamp, endTimestamp } of longTasks) {
         if (startTimestamp < transactionEnd && endTimestamp > transactionStart) {
           event.spans = event.spans ?? [];
@@ -186,7 +191,10 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
               timestamp: endTimestamp,
               trace_id: trace.trace_id,
               parent_span_id: trace.span_id,
-              data: { [SPAN_THREAD_NAME]: SPAN_THREAD_NAME_JAVASCRIPT },
+              data: {
+                [SPAN_THREAD_NAME]: SPAN_THREAD_NAME_JAVASCRIPT,
+                ...(threadId !== undefined && { [SPAN_THREAD_ID]: threadId }),
+              },
             }),
           );
         }

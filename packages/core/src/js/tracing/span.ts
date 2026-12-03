@@ -182,6 +182,7 @@ export function addDefaultOpForSpanFrom(client: Client): void {
   });
 }
 
+export const SPAN_THREAD_ID = 'thread.id';
 export const SPAN_THREAD_NAME = 'thread.name';
 export const SPAN_THREAD_NAME_MAIN = 'main';
 export const SPAN_THREAD_NAME_JAVASCRIPT = 'javascript';

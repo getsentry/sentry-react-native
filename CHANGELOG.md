@@ -11,6 +11,7 @@
 ### Features
 
 - Report JS thread hangs as errors on Android with the experimental `enableJsHangTracking` option ([#7111](https://github.com/getsentry/sentry-react-native/pull/7111))
+- Show the JS profile of the `ui.long-task` spans of `longTaskIntegration` when UI profiling runs ([#XXXX](https://github.com/getsentry/sentry-react-native/pull/XXXX))
 
 ### Fixes
 
