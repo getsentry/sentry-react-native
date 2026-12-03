@@ -2,6 +2,7 @@ import type { Event, Integration, SpanJSON } from '@sentry/core';
 
 import { debug } from '@sentry/core';
 
+import { wallClockToSpanClockSeconds } from '../../utils/performanceclock';
 import { NATIVE } from '../../wrapper';
 import { UI_LOAD_FULL_DISPLAY, UI_LOAD_INITIAL_DISPLAY } from '../ops';
 import { SPAN_ORIGIN_AUTO_UI_TIME_TO_DISPLAY, SPAN_ORIGIN_MANUAL_UI_TIME_TO_DISPLAY } from '../origin';
@@ -154,7 +155,7 @@ async function addTimeToInitialDisplay({
   transactionStartTimestampSeconds: number;
   enableTimeToInitialDisplayForPreloadedRoutes: boolean;
 }): Promise<SpanJSON | undefined> {
-  const ttidEndTimestampSeconds = await NATIVE.popTimeToDisplayFor(`ttid-${rootSpanId}`);
+  const ttidEndTimestampSeconds = await popNativeTimeToDisplaySeconds(`ttid-${rootSpanId}`);
 
   event.spans = event.spans || [];
 
@@ -228,11 +229,12 @@ async function addAutomaticTimeToInitialDisplay({
     return undefined;
   }
 
-  const ttidTimestampSeconds = ttidNativeTimestampSeconds ?? ttidFallbackTimestampSeconds;
-  if (!ttidTimestampSeconds) {
+  const ttidWallClockSeconds = ttidNativeTimestampSeconds ?? ttidFallbackTimestampSeconds;
+  if (!ttidWallClockSeconds) {
     debug.log(`[${INTEGRATION_NAME}] No automatic ttid end timestamp found for span ${rootSpanId}.`);
     return undefined;
   }
+  const ttidTimestampSeconds = wallClockToSpanClockSeconds(ttidWallClockSeconds);
 
   const viewNames = event.contexts?.app?.view_names;
   const screenName = Array.isArray(viewNames) ? viewNames[0] : viewNames;
@@ -269,7 +271,7 @@ async function addTimeToFullDisplay({
   transactionStartTimestampSeconds: number;
   ttidSpan: SpanJSON | undefined;
 }): Promise<SpanJSON | undefined> {
-  const nativeTtfdTimestamp = await NATIVE.popTimeToDisplayFor(`ttfd-${rootSpanId}`);
+  const nativeTtfdTimestamp = await popNativeTimeToDisplaySeconds(`ttfd-${rootSpanId}`);
   const imperativeTtfdTimestamp = _popImperativeTtfdTimestamp(rootSpanId);
   const ttfdEndTimestampSeconds = nativeTtfdTimestamp ?? imperativeTtfdTimestamp;
 
@@ -323,4 +325,9 @@ async function addTimeToFullDisplay({
   debug.log(`[${INTEGRATION_NAME}] Added ttfd span to transaction.`, ttfdSpan);
   event.spans.push(ttfdSpan);
   return ttfdSpan;
+}
+
+async function popNativeTimeToDisplaySeconds(key: string): Promise<number | undefined> {
+  const wallClockSeconds = await NATIVE.popTimeToDisplayFor(key);
+  return wallClockSeconds ? wallClockToSpanClockSeconds(wallClockSeconds) : undefined;
 }
