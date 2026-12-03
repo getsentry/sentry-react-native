@@ -18,6 +18,12 @@
 - Keep Hermes `InternalBytecode.js` frames out of app on sentry.io, so they no longer drive issue grouping ([#7138](https://github.com/getsentry/sentry-react-native/pull/7138))
   - The frames are now sent as `app:///node_modules/hermes/InternalBytecode.js`. Issues whose grouping included these frames may regroup.
 
+### Dependencies
+
+- Bump Android SDK from v8.66.0 to v8.67.0 ([#7167](https://github.com/getsentry/sentry-react-native/pull/7167))
+  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8670)
+  - [diff](https://github.com/getsentry/sentry-java/compare/8.66.0...8.67.0)
+
 ## 8.37.0
 
 ### Features
