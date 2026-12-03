@@ -255,8 +255,9 @@ const createMetricReporter = (client: Client): MetricReporter => {
   const routes: Change<string>[] = [];
   const appStates: Change<AppStateStatus>[] = [{ timestamp: -Infinity, value: AppState.currentState }];
   const rootSpans: RootSpanRecord[] = [];
+  // One change per app run, at its start. The value is the app start end of the run, when known.
+  const appStarts: Change<number | undefined>[] = [{ timestamp: -Infinity, value: undefined }];
   let waitingForAppStartEnd: LongTaskMetric[] | undefined = [];
-  let appStartEndMs: number | undefined;
 
   const report = ({ startTimestamp, durationMs }: LongTaskMetric): void => {
     const attributes: Record<string, string | boolean> = { [SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: METRIC_ORIGIN };
@@ -271,6 +272,7 @@ const createMetricReporter = (client: Client): MetricReporter => {
       attributes['app.in_foreground'] = appState === 'active';
     }
 
+    const appStartEndMs = valueAt(appStarts, startTimestamp);
     if (appStartEndMs !== undefined) {
       attributes['app.start_phase'] = startTimestamp * 1000 < appStartEndMs ? 'app_start' : 'steady_state';
     }
@@ -300,7 +302,10 @@ const createMetricReporter = (client: Client): MetricReporter => {
     push(routes, { timestamp: timestampInSeconds(), value: routeId });
   });
   rnClient.on('appStartEnd', (timestampMs: number | undefined) => {
-    appStartEndMs = timestampMs;
+    const currentAppStart = appStarts[appStarts.length - 1];
+    if (currentAppStart) {
+      currentAppStart.value = timestampMs;
+    }
     reportWaitingForAppStartEnd();
   });
   const appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
@@ -321,8 +326,8 @@ const createMetricReporter = (client: Client): MetricReporter => {
   // Without the app start end, the phase of a task is unknown. The tasks wait for it until the deadline.
   let appStartEndDeadline = setTimeout(reportWaitingForAppStartEnd, APP_START_END_DEADLINE_MS);
   rnClient.on('appStartBegin', () => {
+    push(appStarts, { timestamp: timestampInSeconds(), value: undefined });
     waitingForAppStartEnd = waitingForAppStartEnd ?? [];
-    appStartEndMs = undefined;
     clearTimeout(appStartEndDeadline);
     appStartEndDeadline = setTimeout(reportWaitingForAppStartEnd, APP_START_END_DEADLINE_MS);
   });
@@ -342,7 +347,8 @@ const createMetricReporter = (client: Client): MetricReporter => {
 
   return {
     report: longTask => {
-      if (waitingForAppStartEnd) {
+      // A late task of an earlier run already has the app start end of its run.
+      if (waitingForAppStartEnd && valueAt(appStarts, longTask.startTimestamp) === undefined) {
         waitingForAppStartEnd.push(longTask);
         if (waitingForAppStartEnd.length > MAX_HISTORY_LENGTH) {
           report(waitingForAppStartEnd.shift()!);

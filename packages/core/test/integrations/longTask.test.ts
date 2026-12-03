@@ -558,6 +558,25 @@ describe('longTaskIntegration', () => {
         expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
       });
 
+      it('reports a late task of the previous app run with the app start end of that run', () => {
+        setupWithAppStart();
+        emit('appStartEnd', START_MS + 1_000);
+
+        advanceTo(5_000);
+        emit('appStartBegin', undefined);
+        advanceTo(6_000);
+        observer().emitEntries({ startTime: 3_000, duration: 300 }, { startTime: 5_500, duration: 300 });
+
+        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'steady_state' })]);
+
+        emit('appStartEnd', START_MS + 6_000);
+
+        expect(metricAttributes()).toEqual([
+          expect.objectContaining({ 'app.start_phase': 'steady_state' }),
+          expect.objectContaining({ 'app.start_phase': 'app_start' }),
+        ]);
+      });
+
       it('does not wait without the app start integration', () => {
         setupWithAppStart({ integrations: [longTaskIntegration()] });
 
