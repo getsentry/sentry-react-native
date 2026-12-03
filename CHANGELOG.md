@@ -17,7 +17,7 @@
 - Fix a crash in the Hermes sampler thread (`invalid pthread_t passed to pthread_kill`) on Android when a profile runs during a reload on the New Architecture ([#7157](https://github.com/getsentry/sentry-react-native/pull/7157))
 - Keep Hermes `InternalBytecode.js` frames out of app on sentry.io, so they no longer drive issue grouping ([#7138](https://github.com/getsentry/sentry-react-native/pull/7138))
   - The frames are now sent as `app:///node_modules/hermes/InternalBytecode.js`. Issues whose grouping included these frames may regroup.
-- Fix time to initial display and time to full display spans that include the device sleep time and end as `deadline_exceeded` ([#7168](https://github.com/getsentry/sentry-react-native/pull/7168))
+- Use `Date.now()` for span and log timestamps, so they stay correct after the device sleeps. This also fixes time to display spans that included the sleep time and ended as `deadline_exceeded` ([#7168](https://github.com/getsentry/sentry-react-native/pull/7168), [#7170](https://github.com/getsentry/sentry-react-native/pull/7170))
 
 ### Dependencies
 
