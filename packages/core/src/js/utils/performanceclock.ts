@@ -1,3 +1,5 @@
+import { dateTimestampInSeconds, timestampInSeconds } from '@sentry/core';
+
 import { RN_GLOBAL_OBJ } from './worldwide';
 
 /**
@@ -61,4 +63,14 @@ export function ensureReliablePerformanceTimeOrigin(): number | undefined {
   } catch (_e) {
     return undefined;
   }
+}
+
+/**
+ * Moves a native wall-clock timestamp to the clock `@sentry/core` uses for span timestamps.
+ *
+ * `performance.now()` does not advance while the device sleeps, so after a sleep the span
+ * clock lags the wall clock that the native SDKs read by the total sleep time.
+ */
+export function wallClockToSpanClockSeconds(wallClockSeconds: number): number {
+  return wallClockSeconds - (dateTimestampInSeconds() - timestampInSeconds());
 }
