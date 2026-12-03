@@ -18,7 +18,7 @@
 - Keep Hermes `InternalBytecode.js` frames out of app on sentry.io, so they no longer drive issue grouping ([#7138](https://github.com/getsentry/sentry-react-native/pull/7138))
   - The frames are now sent as `app:///node_modules/hermes/InternalBytecode.js`. Issues whose grouping included these frames may regroup.
 - Fix time to initial display and time to full display spans that include the device sleep time and end as `deadline_exceeded` ([#7168](https://github.com/getsentry/sentry-react-native/pull/7168))
-- Use `Date.now()` for span and log timestamps, so they stay correct after the device sleeps ([#PRNUMBER](https://github.com/getsentry/sentry-react-native/pull/PRNUMBER))
+- Use `Date.now()` for span and log timestamps, so they stay correct after the device sleeps ([#7170](https://github.com/getsentry/sentry-react-native/pull/7170))
   - The SDK now sets `performance.timeOrigin` to `0` in `Sentry.init()`. Before, it did this only when the clock was off by more than 5 minutes.
 
 ### Dependencies
