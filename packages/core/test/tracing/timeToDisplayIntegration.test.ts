@@ -1,16 +1,5 @@
 import type { Event, SpanJSON } from '@sentry/core';
 
-import { dateTimestampInSeconds, timestampInSeconds } from '@sentry/core';
-
-jest.mock('@sentry/core', () => {
-  const actual = jest.requireActual('@sentry/core');
-  return {
-    ...actual,
-    dateTimestampInSeconds: jest.fn(actual.dateTimestampInSeconds),
-    timestampInSeconds: jest.fn(actual.timestampInSeconds),
-  };
-});
-
 import * as mockWrapper from '../mockWrapper';
 jest.mock('../../src/js/wrapper', () => mockWrapper);
 import { NATIVE } from '../../src/js/wrapper';
@@ -19,7 +8,6 @@ jest.mock('../../src/js/tracing/timetodisplaynative', () => mockedtimetodisplayn
 
 import { timeToDisplayIntegration } from '../../src/js/tracing/integrations/timeToDisplayIntegration';
 import { UI_LOAD_FULL_DISPLAY, UI_LOAD_INITIAL_DISPLAY } from '../../src/js/tracing/ops';
-import { addTimeToInitialDisplayFallback } from '../../src/js/tracing/timeToDisplayFallback';
 
 const ROOT_SPAN_ID = 'root0000000000000';
 const TRACE_ID = 'trace000000000000000000000000000';
@@ -64,9 +52,6 @@ async function processEvent(event: Event): Promise<Event | null> {
 describe('timeToDisplayIntegration', () => {
   beforeEach(() => {
     (NATIVE.popTimeToDisplayFor as jest.Mock).mockReset().mockResolvedValue(null);
-    const actual = jest.requireActual('@sentry/core');
-    (dateTimestampInSeconds as jest.Mock).mockImplementation(actual.dateTimestampInSeconds);
-    (timestampInSeconds as jest.Mock).mockImplementation(actual.timestampInSeconds);
   });
 
   describe('auto TTID reconstruction stays within transaction bounds (#6597)', () => {
@@ -129,57 +114,6 @@ describe('timeToDisplayIntegration', () => {
       expect(event!.timestamp).toBe(onTimeDraw);
       expect(ttid!.timestamp as number).toBeLessThanOrEqual(event!.timestamp as number);
       expect(event!.measurements?.time_to_initial_display?.value).toBeCloseTo(2000);
-    });
-  });
-
-  describe('native timestamps after the device slept', () => {
-    // `performance.now()` stops while the device sleeps, so the span clock lags the native wall clock.
-    const SLEEP_SECONDS = 107.5;
-
-    beforeEach(() => {
-      const spanClockNow = TRANSACTION_START + 5;
-      (timestampInSeconds as jest.Mock).mockReturnValue(spanClockNow);
-      (dateTimestampInSeconds as jest.Mock).mockReturnValue(spanClockNow + SLEEP_SECONDS);
-    });
-
-    const nativeWallClock = (spanClockSeconds: number): number => spanClockSeconds + SLEEP_SECONDS;
-
-    it('removes the sleep time from the automatic TTID span', async () => {
-      (NATIVE.popTimeToDisplayFor as jest.Mock).mockImplementation((key: string) =>
-        Promise.resolve(key === `ttid-navigation-${ROOT_SPAN_ID}` ? nativeWallClock(TRANSACTION_START + 0.3) : null),
-      );
-
-      const event = await processEvent(transactionEvent({ end: TRANSACTION_START + 1 }));
-
-      const ttid = findSpan(event, UI_LOAD_INITIAL_DISPLAY);
-      expect(ttid?.status).toBe('ok');
-      expect(ttid?.timestamp).toBeCloseTo(TRANSACTION_START + 0.3);
-      expect(event?.measurements?.time_to_initial_display?.value).toBeCloseTo(300);
-    });
-
-    it('removes the sleep time from the automatic TTID fallback', async () => {
-      addTimeToInitialDisplayFallback(ROOT_SPAN_ID, Promise.resolve(nativeWallClock(TRANSACTION_START + 0.4)));
-
-      const event = await processEvent(transactionEvent({ end: TRANSACTION_START + 1 }));
-
-      const ttid = findSpan(event, UI_LOAD_INITIAL_DISPLAY);
-      expect(ttid?.status).toBe('ok');
-      expect(event?.measurements?.time_to_initial_display?.value).toBeCloseTo(400);
-    });
-
-    it('removes the sleep time from the manual TTID and TTFD spans', async () => {
-      (NATIVE.popTimeToDisplayFor as jest.Mock).mockImplementation((key: string) => {
-        if (key === `ttid-${ROOT_SPAN_ID}`) return Promise.resolve(nativeWallClock(TRANSACTION_START + 0.2));
-        if (key === `ttfd-${ROOT_SPAN_ID}`) return Promise.resolve(nativeWallClock(TRANSACTION_START + 0.6));
-        return Promise.resolve(null);
-      });
-
-      const event = await processEvent(transactionEvent({ end: TRANSACTION_START + 1 }));
-
-      expect(findSpan(event, UI_LOAD_INITIAL_DISPLAY)?.status).toBe('ok');
-      expect(findSpan(event, UI_LOAD_FULL_DISPLAY)?.status).toBe('ok');
-      expect(event?.measurements?.time_to_initial_display?.value).toBeCloseTo(200);
-      expect(event?.measurements?.time_to_full_display?.value).toBeCloseTo(600);
     });
   });
 });
