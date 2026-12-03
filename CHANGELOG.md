@@ -24,6 +24,9 @@
 - Bump Android SDK from v8.66.0 to v8.67.0 ([#7167](https://github.com/getsentry/sentry-react-native/pull/7167))
   - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8670)
   - [diff](https://github.com/getsentry/sentry-java/compare/8.66.0...8.67.0)
+- Bump Cocoa SDK from v9.36.0 to v9.36.1 ([#7174](https://github.com/getsentry/sentry-react-native/pull/7174))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9361)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.36.0...9.36.1)
 
 ## 8.37.0
 
