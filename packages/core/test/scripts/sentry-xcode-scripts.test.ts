@@ -952,6 +952,7 @@ describe.each([
       for (const key of ['SENTRY_URL', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SENTRY_AUTH_TOKEN', 'SENTRY_FORCE_ENV_TOKEN']) {
         console.log(key + '=' + process.env[key]);
       }
+      process.exitCode = Number(process.env.MOCK_CLI_EXIT_CODE || 0);
       `,
     );
 
@@ -1042,6 +1043,27 @@ describe.each([
     expect(result.stdout).toContain('SENTRY_AUTH_TOKEN=flag-token');
     expect(result.stderr).toContain('warning: sentry-cli - --force-foreground');
     expect(result.stderr).not.toContain('flag-token');
+  });
+
+  it('keeps the shell variables of the extra args it translates', () => {
+    const result = runScript({
+      MY_RELEASE: 'my-release',
+      [extraArgsVariable]: '--force-foreground --release "$MY_RELEASE"',
+    });
+
+    expect(result.args).toContain('my-release');
+    expect(result.args).not.toContain('$MY_RELEASE');
+  });
+
+  it('continues the build after a failed upload with --allow-failure', () => {
+    const result = runScript({
+      MOCK_CLI_EXIT_CODE: '1',
+      SENTRY_ALLOW_FAILURE: undefined,
+      SENTRY_CLI_EXTRA_ARGS: '--allow-failure',
+    });
+
+    expect(result.stdout).toContain('continuing build because SENTRY_ALLOW_FAILURE=true');
+    expect(result.args).not.toContain('--allow-failure');
   });
 
   it('passes the Sentry CLI v3 arguments to a v3 SENTRY_CLI_EXECUTABLE', () => {

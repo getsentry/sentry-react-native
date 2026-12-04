@@ -241,6 +241,7 @@ describe('sentry-cli-env.js', () => {
         SENTRY_FORCE_ENV_TOKEN: '1',
         SENTRY_URL: 'https://flag.example.com/',
         SENTRY_CUSTOM_HEADERS: 'X-First: a b; X-Second: c',
+        SENTRY_ALLOW_FAILURE: 'true',
         SENTRY_CLI_EXECUTABLE: '/usr/bin/sentry',
         SENTRY_CLI_MAJOR: '4',
       });
@@ -258,7 +259,20 @@ describe('sentry-cli-env.js', () => {
     it('keeps the quoting of the other args', () => {
       const output = run({ SENTRY_CLI_EXTRA_ARGS: '--quiet --log-level info --release "my app@1.0"' });
 
-      expect(output.SENTRY_CLI_EXTRA_ARGS).toBe("--log-level info --release 'my app@1.0'");
+      expect(output.SENTRY_CLI_EXTRA_ARGS).toBe('--log-level info --release "my app@1.0"');
+    });
+
+    it('keeps the shell variables of the other args', () => {
+      const output = run({ SENTRY_CLI_EXTRA_ARGS: '--force-foreground --release "$MY_RELEASE" --dist $MY_DIST' });
+
+      expect(output.SENTRY_CLI_EXTRA_ARGS).toBe('--release "$MY_RELEASE" --dist $MY_DIST');
+    });
+
+    it('keeps an explicit SENTRY_ALLOW_FAILURE over --allow-failure', () => {
+      const { output } = runAll({ SENTRY_ALLOW_FAILURE: 'false', SENTRY_CLI_EXTRA_ARGS: '--allow-failure' });
+
+      expect(output.SENTRY_ALLOW_FAILURE).toBeUndefined();
+      expect(output.SENTRY_CLI_EXTRA_ARGS).toBe('');
     });
 
     it('leaves extra args without them as they are', () => {

@@ -164,21 +164,33 @@ function resolveV3Cli() {
   }
 }
 
-/** Splits arguments like a POSIX shell: whitespace separates words, and quotes and backslashes keep characters together. */
+/**
+ * Splits arguments like a POSIX shell: whitespace separates words, and quotes and backslashes keep characters
+ * together. Each word keeps its original text in `raw`, so the build shell can still expand it.
+ */
 function splitArgs(value) {
   const args = [];
   let word;
+  let start;
+  const end = i => {
+    if (word !== undefined) {
+      args.push({ value: word, raw: value.slice(start, i) });
+      word = undefined;
+    }
+  };
   for (let i = 0; i < value.length; i++) {
     const char = value[i];
     if (/\s/.test(char)) {
-      if (word !== undefined) {
-        args.push(word);
-        word = undefined;
-      }
-    } else if (char === "'") {
-      const end = value.indexOf("'", i + 1);
-      word = (word ?? '') + value.slice(i + 1, end === -1 ? value.length : end);
-      i = end === -1 ? value.length : end;
+      end(i);
+      continue;
+    }
+    if (word === undefined) {
+      start = i;
+    }
+    if (char === "'") {
+      const close = value.indexOf("'", i + 1);
+      word = (word ?? '') + value.slice(i + 1, close === -1 ? value.length : close);
+      i = close === -1 ? value.length : close;
     } else if (char === '"') {
       word = word ?? '';
       for (i++; i < value.length && value[i] !== '"'; i++) {
@@ -188,9 +200,7 @@ function splitArgs(value) {
       word = (word ?? '') + (char === '\\' && i + 1 < value.length ? value[++i] : char);
     }
   }
-  if (word !== undefined) {
-    args.push(word);
-  }
+  end(value.length);
   return args;
 }
 
@@ -199,23 +209,29 @@ function quoteArg(arg) {
 }
 
 /**
- * Removes the v3-only flags from `args`. `--wait-for N` becomes `--wait=N`, and `--auth-token`, `--url` and
- * `--header` become environment variables.
+ * Removes the v3-only flags from `args` and returns the original text of the other args. `--wait-for N` becomes
+ * `--wait=N`, and `--allow-failure`, `--auth-token`, `--url` and `--header` become environment variables.
  */
 function translateV3Args(args, env, removed, headers) {
   const kept = [];
   for (let i = 0; i < args.length; i++) {
-    const [flag, inlineValue] = args[i].startsWith('--') ? args[i].split(/=(.*)/s) : [args[i]];
-    const takeValue = () => (inlineValue !== undefined ? inlineValue : (args[++i] ?? ''));
+    const [flag, inlineValue] = args[i].value.startsWith('--') ? args[i].value.split(/=(.*)/s) : [args[i].value];
+    const takeValue = () => (inlineValue !== undefined ? inlineValue : (args[++i]?.value ?? ''));
     switch (flag) {
       case '--force-foreground':
       case '--quiet':
       case '--silent':
+        removed.add(flag);
+        break;
       case '--allow-failure':
+        // The Xcode scripts keep the build going on a failed upload with SENTRY_ALLOW_FAILURE.
+        if (process.env.SENTRY_ALLOW_FAILURE === undefined) {
+          env.SENTRY_ALLOW_FAILURE = 'true';
+        }
         removed.add(flag);
         break;
       case '--wait-for':
-        kept.push(`--wait=${takeValue()}`);
+        kept.push(`--wait=${quoteArg(takeValue())}`);
         removed.add(flag);
         break;
       case '--auth-token':
@@ -232,7 +248,7 @@ function translateV3Args(args, env, removed, headers) {
         removed.add(flag);
         break;
       default:
-        kept.push(args[i]);
+        kept.push(args[i].raw);
     }
   }
   return kept;
@@ -282,10 +298,13 @@ function extraArgsEnvironment() {
   const headers = [];
   for (const variable of EXTRA_ARGS_VARIABLES) {
     const args = splitArgs(process.env[variable] || '');
-    const kept = translateV3Args(args, env, removed, headers);
-    // Rewrite only the variables with v3 flags, so the build step's shell still expands the others as before.
-    if (kept.length !== args.length || kept.some((arg, i) => arg !== args[i])) {
-      env[variable] = kept.map(quoteArg).join(' ');
+    const found = new Set();
+    const kept = translateV3Args(args, env, found, headers);
+    found.forEach(flag => removed.add(flag));
+    // Rewrite only the variables with v3 flags. The kept args keep their original text, so the build step's shell
+    // still expands them as before.
+    if (found.size > 0) {
+      env[variable] = kept.join(' ');
     }
   }
   if (headers.length > 0) {
@@ -305,7 +324,11 @@ function extraArgsEnvironment() {
 function v4Environment(propertiesFile, dotenvFile) {
   const properties = readProperties(propertiesFile);
   // The v3 flags win over the files, as they did in v3.
-  const env = { ...fileEnvironment(properties, dotenvFile), ...networkEnvironment(properties), ...extraArgsEnvironment() };
+  const env = {
+    ...fileEnvironment(properties, dotenvFile),
+    ...networkEnvironment(properties),
+    ...extraArgsEnvironment(),
+  };
   if ((process.env.SENTRY_AUTH_TOKEN || env.SENTRY_AUTH_TOKEN) && process.env.SENTRY_FORCE_ENV_TOKEN === undefined) {
     env.SENTRY_FORCE_ENV_TOKEN = '1';
   }
