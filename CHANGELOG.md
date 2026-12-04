@@ -22,6 +22,7 @@
 ### Fixes
 
 - Keep the original exception as the main one when it has linked errors, so the `cause` no longer becomes the issue title ([#7179](https://github.com/getsentry/sentry-react-native/pull/7179))
+  - Errors with a linked cause may group into new issues after upgrading
 
 ### Dependencies
 
