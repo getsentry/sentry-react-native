@@ -19,6 +19,11 @@
   - The v4 CLI uses a self-hosted `url` from `.sentryclirc` only with credentials for that server, otherwise it stops with exit code 13. Its exit codes for other failures also differ from v3.
   - The v4 CLI sends usage and error telemetry about itself to Sentry. Set `SENTRY_CLI_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` in the build environment to opt out.
 
+### Fixes
+
+- Keep the original exception as the main one when it has linked errors, so the `cause` no longer becomes the issue title ([#7179](https://github.com/getsentry/sentry-react-native/pull/7179))
+  - Errors with a linked cause may group into new issues after upgrading
+
 ### Dependencies
 
 - Bump CLI from v3.8.2 to v4.0.1 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7180](https://github.com/getsentry/sentry-react-native/pull/7180))
