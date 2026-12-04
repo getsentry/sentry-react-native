@@ -17,6 +17,7 @@
   - The v4 CLI doesn't read the `http.verify_ssl`, `http.keepalive`, `http.max_retries` or `dif.*` keys.
   - The v4 CLI uploads in the foreground, so the Xcode build waits for the upload to finish. Uploads still don't wait for Sentry to process them.
   - The v4 CLI uses a self-hosted `url` from `.sentryclirc` only with credentials for that server, otherwise it stops with exit code 13. Its exit codes for other failures also differ from v3.
+  - The v4 CLI sends usage and error telemetry about itself to Sentry. Set `SENTRY_CLI_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` in the build environment to opt out.
 
 ### Dependencies
 
