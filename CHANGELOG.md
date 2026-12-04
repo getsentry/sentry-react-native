@@ -6,6 +6,23 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
+## Unreleased
+
+### Breaking Changes
+
+- Use the Sentry CLI v4 (npm package `sentry`) instead of `@sentry/cli` v3 for source map and debug file uploads ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+  - `SENTRY_CLI_EXECUTABLE` and `cli.executable` must point to a v4 `sentry` CLI.
+  - `SENTRY_CLI_EXTRA_ARGS`, `SENTRY_CLI_RN_XCODE_EXTRA_ARGS` and `SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS` are passed to v4 commands, which reject v3-only flags such as `--force-foreground`. See the [v3 migration guide](https://cli.sentry.dev/migrating-from-v3/).
+  - The SDK still reads `sentry.properties` and `.env.sentry-build-plugin` for its own uploads, but the v4 CLI doesn't. Scripts that run the CLI directly need the `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` environment variables.
+  - Uploads still don't wait for Sentry to process them. Add `--wait` to the Xcode extra args to wait.
+  - `@sentry/expo-upload-sourcemaps` needs Node.js 20 or later.
+
+### Dependencies
+
+- Bump CLI from v3.8.2 to v4.0.0 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+  - [changelog](https://github.com/getsentry/toolkit/releases/tag/cli%404.0.0)
+  - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.0.0)
+
 ## 8.38.0
 
 ### Features
