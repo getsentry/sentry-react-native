@@ -10,7 +10,7 @@
 
 ### Fixes
 
-- Use the captured error, not its `cause`, as the issue title for errors with linked causes ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
+- Use the captured error, not its `cause`, as the issue title for errors with linked causes ([#7181](https://github.com/getsentry/sentry-react-native/pull/7181))
   - The SDK now sends linked errors before the captured error, as the Sentry event format requires. Issues for errors with a `cause` may regroup.
 
 ## 8.38.0
