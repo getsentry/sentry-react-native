@@ -526,48 +526,6 @@ fun resolveSentryReactNativeSDKPath(reactRoot: File): String {
     }
 }
 
-fun resolveSentryCliPackagePath(reactRoot: File): String {
-    var resolvedCliPath: File? = null
-    try {
-        val process =
-            ProcessBuilder(
-                listOf(
-                    "node",
-                    "--print",
-                    "require.resolve('@sentry/cli/package.json', { paths: [require.resolve('@sentry/react-native/package.json')] })",
-                ),
-            ).directory(rootDir)
-                .start()
-        val output =
-            process.inputStream
-                .bufferedReader()
-                .readText()
-                .trim()
-        process.errorStream.close()
-        process.waitFor()
-        resolvedCliPath = File(output).parentFile
-    } catch (_: Throwable) {
-        try {
-            val pnpmRefPath = "$reactRoot/node_modules/@sentry/react-native/node_modules/.bin/sentry-cli"
-            val sentryCliFile = File(pnpmRefPath)
-            if (sentryCliFile.exists()) {
-                val cliFileText = sentryCliFile.readText()
-                val regex = Regex("""NODE_PATH="([^"]*?)@sentry/cli/""")
-                val match = regex.find(cliFileText)
-                if (match != null) {
-                    resolvedCliPath = File(match.groupValues[1] + "@sentry/cli")
-                }
-            }
-        } catch (_: Throwable) {
-        }
-    }
-    return if (resolvedCliPath != null && resolvedCliPath.exists()) {
-        resolvedCliPath.absolutePath
-    } else {
-        "$reactRoot/node_modules/@sentry/cli"
-    }
-}
-
 fun extractBundleTaskArguments(
     bundleTask: Task,
     logger: Logger,
@@ -965,10 +923,7 @@ fun processVariant(v: Any) {
                 group = "sentry.io"
 
                 val sentryPackage = resolveSentryReactNativeSDKPath(reactRoot)
-                // Resolved at configuration time and captured: calling this script method from
-                // inside the doLast exec closure would fail under the Configuration Cache (the
-                // serialized task action can't resolve top-level script methods).
-                val cliPackage = resolveSentryCliPackagePath(reactRoot)
+                val cliEnvScript = "$sentryPackage/scripts/sentry-cli-env.js"
                 val copyDebugIdScript =
                     config["copyDebugIdScript"]
                         ?.toString()
@@ -1015,8 +970,6 @@ fun processVariant(v: Any) {
                         if (flavorAware) {
                             propertiesFile = "$reactRoot/android/sentry-$variant.properties"
                             logger.info("For $variant using: $propertiesFile")
-                        } else {
-                            environment("SENTRY_PROPERTIES", propertiesFile)
                         }
 
                         val sentryProps = Properties()
@@ -1050,7 +1003,49 @@ fun processVariant(v: Any) {
                             }
                         }
 
-                        var cliExecutable = sentryProps.getProperty("cli.executable") ?: "$cliPackage/bin/sentry-cli"
+                        // Picks the Sentry CLI and sets SENTRY_CLI_EXECUTABLE and SENTRY_CLI_MAJOR. The v4 CLI doesn't
+                        // read sentry.properties or .env files, so for v4 this also passes their values as environment variables.
+                        val dotenvFile = System.getenv("SENTRY_DOTENV_PATH") ?: "$reactRoot/.env.sentry-build-plugin"
+                        val cliEnvProcessBuilder =
+                            ProcessBuilder(listOf("node", cliEnvScript, propertiesFile, dotenvFile))
+                                .directory(reactRoot)
+                                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                        sentryProps.getProperty("cli.executable")?.let {
+                            cliEnvProcessBuilder.environment()["SENTRY_CLI_EXECUTABLE"] = it
+                        }
+                        val cliEnvProcess = cliEnvProcessBuilder.start()
+                        val cliEnv =
+                            cliEnvProcess.inputStream
+                                .bufferedReader()
+                                .readLines()
+                                .filter { it.contains("=") }
+                                .associate { it.substringBefore("=") to it.substringAfter("=") }
+                        if (cliEnvProcess.waitFor() != 0) {
+                            throw GradleException("Sentry: could not read $propertiesFile or $dotenvFile for the Sentry CLI.")
+                        }
+                        var cliExecutable =
+                            cliEnv["SENTRY_CLI_EXECUTABLE"]?.takeIf { it.isNotEmpty() }
+                                ?: throw GradleException(
+                                    "Sentry: could not find the Sentry CLI (the 'sentry' npm package). " +
+                                        "Reinstall @sentry/react-native, or set 'cli.executable' in $propertiesFile.",
+                                )
+                        // TODO(next major): remove the Sentry CLI v3 arguments. See https://github.com/getsentry/sentry-react-native/issues/7073
+                        val legacyCli = cliEnv["SENTRY_CLI_MAJOR"] == "3"
+                        cliEnv.filterKeys { it != "SENTRY_CLI_MAJOR" }.forEach { (key, value) -> environment(key, value) }
+                        if (legacyCli) {
+                            if (!flavorAware) {
+                                environment("SENTRY_PROPERTIES", propertiesFile)
+                            }
+                            if (System.getenv("SENTRY_DOTENV_PATH") == null && File(dotenvFile).exists()) {
+                                environment("SENTRY_DOTENV_PATH", dotenvFile)
+                            }
+                        } else if (flavorAware) {
+                            // The variant's properties file wins over the environment, as the v3 CLI flags did.
+                            if (sentryUrl != null) {
+                                environment("SENTRY_URL", sentryUrl)
+                            }
+                            environment("SENTRY_AUTH_TOKEN", sentryAuthToken!!)
+                        }
 
                         if (Os.isFamily(Os.FAMILY_WINDOWS)) {
                             cliExecutable = cliExecutable.replace("/", "\\")
@@ -1062,7 +1057,7 @@ fun processVariant(v: Any) {
                         if (logLevel != null) {
                             args.addAll(listOf("--log-level", logLevel))
                         }
-                        if (flavorAware) {
+                        if (legacyCli && flavorAware) {
                             if (sentryUrl != null) {
                                 args.addAll(listOf("--url", sentryUrl))
                             }
@@ -1078,6 +1073,10 @@ fun processVariant(v: Any) {
                                 sourcemapOutput.toString(),
                             ),
                         )
+                        if (!legacyCli) {
+                            // In CI, the Sentry CLI waits for Sentry to process the upload. Don't wait.
+                            args.add("--no-wait")
+                        }
                         if (flavorAware) {
                             args.addAll(listOf("--org", sentryOrg!!, "--project", sentryProject!!))
                         }
@@ -1092,9 +1091,6 @@ fun processVariant(v: Any) {
                             }
                         logger.lifecycle("Sentry-CLI arguments: $loggedArgs")
                         val osCompatibility = if (Os.isFamily(Os.FAMILY_WINDOWS)) listOf("cmd", "/c", "node") else emptyList()
-                        if (System.getenv("SENTRY_DOTENV_PATH") == null && File("$reactRoot/.env.sentry-build-plugin").exists()) {
-                            environment("SENTRY_DOTENV_PATH", "$reactRoot/.env.sentry-build-plugin")
-                        }
                         commandLine(osCompatibility + args)
                     }
                 }

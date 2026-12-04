@@ -29,6 +29,9 @@
   "dependencies": {
     "@sentry/cli": "3.8.2"
   },
+  "optionalDependencies": {
+    "sentry": "^4.0.0"
+  },
   "peerDependencies": {
     "@expo/env": "*",
     "dotenv": "*"
