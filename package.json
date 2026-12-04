@@ -39,7 +39,7 @@
     "pmd-bin": "^2.5.0",
     "react-native-version": "^4.0.0",
     "replace-in-file": "^7.0.1",
-    "sentry": "4.0.0"
+    "sentry": "^4.0.0"
   },
   "workspaces": [
     "packages/core",

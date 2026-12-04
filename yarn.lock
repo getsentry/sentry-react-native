@@ -7774,7 +7774,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@sentry/expo-upload-sourcemaps@workspace:packages/expo-upload-sourcemaps"
   dependencies:
-    sentry: "npm:4.0.0"
+    sentry: "npm:^4.0.0"
   peerDependencies:
     "@expo/env": "*"
     dotenv: "*"
@@ -7905,7 +7905,7 @@ __metadata:
     react-native: "npm:0.88.1"
     react-test-renderer: "npm:19.3.0"
     rimraf: "npm:^4.1.1"
-    sentry: "npm:4.0.0"
+    sentry: "npm:^4.0.0"
     ts-jest: "npm:^29.3.1"
     typescript: "npm:~5.9.3"
     uglify-js: "npm:^3.17.4"
@@ -24957,11 +24957,11 @@ __metadata:
     pmd-bin: "npm:^2.5.0"
     react-native-version: "npm:^4.0.0"
     replace-in-file: "npm:^7.0.1"
-    sentry: "npm:4.0.0"
+    sentry: "npm:^4.0.0"
   languageName: unknown
   linkType: soft
 
-"sentry@npm:4.0.0":
+"sentry@npm:^4.0.0":
   version: 4.0.0
   resolution: "sentry@npm:4.0.0"
   bin:

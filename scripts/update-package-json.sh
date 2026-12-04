@@ -6,16 +6,24 @@ corepack enable # This repository uses Yarn v3 which requires corepack to be ena
 
 monorepoRoot="$(dirname "$0")/.."
 
-case $1 in
-get-version)
+# Reads the first package's version from packages/core/package.json into $currentVersion,
+# and its range prefix (`^`, `~` or none) into $versionPrefix.
+readVersion() {
     file="$(dirname "$0")/../packages/core/package.json"
     content=$(cat $file)
-    regex='"'${packages[0]}'": *"([0-9.]+)"'
+    regex='"'${packages[0]}'": *"([~^]?)([0-9.]+)"'
     if ! [[ $content =~ $regex ]]; then
         echo "Failed to find plugin '${packages[0]}' version in $file"
         exit 1
     fi
-    echo $tagPrefix${BASH_REMATCH[1]}
+    versionPrefix="${BASH_REMATCH[1]}"
+    currentVersion="${BASH_REMATCH[2]}"
+}
+
+case $1 in
+get-version)
+    readVersion
+    echo $tagPrefix$currentVersion
     ;;
 get-repo)
     echo $repo
@@ -27,6 +35,9 @@ set-version)
     if [[ "$version" == "$tagPrefix"* ]]; then
         version="${version:${#tagPrefix}}"
     fi
+    # Keep the current range prefix, e.g. `^4.0.0` becomes `^4.1.0`.
+    readVersion
+    version="$versionPrefix$version"
     # Only first-party packages (@sentry/* and the `sentry` CLI) are safe to adopt immediately (see below).
     allFirstParty=true
     for i in ${!packages[@]}; do
