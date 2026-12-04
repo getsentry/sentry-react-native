@@ -65,11 +65,14 @@ jest.mock('react-native', () => {
     resumeAppHangTracking: jest.fn(),
     startJsHangTracking: jest.fn(),
     stopJsHangTracking: jest.fn(),
+    setAttachJsHangFlamegraph: jest.fn(),
     startReplay: jest.fn(() => Promise.resolve()),
     startReplayBuffering: jest.fn(() => Promise.resolve()),
     stopReplay: jest.fn(() => Promise.resolve()),
     pauseReplay: jest.fn(() => Promise.resolve()),
     resumeReplay: jest.fn(() => Promise.resolve()),
+    pauseReplayTouchTracking: jest.fn(() => Promise.resolve()),
+    resumeReplayTouchTracking: jest.fn(() => Promise.resolve()),
     flushReplay: jest.fn(() => Promise.resolve()),
     registerReplayTraceId: jest.fn(),
     startProfiler: jest.fn(() => Promise.resolve('profiler-id')),
@@ -375,6 +378,7 @@ describe('Tests Native Wrapper', () => {
         autoInitializeNativeSdk: true,
         enableJsHangTracking: true,
         jsHangTimeoutInterval: 3,
+        attachJsHangFlamegraph: true,
         devServerUrl: undefined,
         defaultSidecarUrl: undefined,
         mobileReplayOptions: undefined,
@@ -384,6 +388,7 @@ describe('Tests Native Wrapper', () => {
       const initParameter = RNSentry.initNativeSdk.mock.calls[0][0];
       expect(initParameter).not.toHaveProperty('enableJsHangTracking');
       expect(initParameter).not.toHaveProperty('jsHangTimeoutInterval');
+      expect(initParameter).not.toHaveProperty('attachJsHangFlamegraph');
     });
 
     test('filter beforeBreadcrumb when initializing Native SDK', async () => {
@@ -1701,35 +1706,83 @@ describe('Tests Native Wrapper', () => {
       expect(RNSentry.stopJsHangTracking).toHaveBeenCalled();
     });
 
+    test('setAttachJsHangFlamegraph passes the value to native', async () => {
+      await initNative(true);
+
+      NATIVE.setAttachJsHangFlamegraph(true);
+
+      expect(RNSentry.setAttachJsHangFlamegraph).toHaveBeenCalledWith(true);
+    });
+
+    test('setAttachJsHangFlamegraph does not throw when native throws', async () => {
+      await initNative(true);
+      (RNSentry.setAttachJsHangFlamegraph as jest.Mock).mockImplementationOnce(() => {
+        throw new Error('native error');
+      });
+
+      const error = jest.spyOn(debug, 'error');
+
+      expect(() => NATIVE.setAttachJsHangFlamegraph(true)).not.toThrow();
+      expect(error).toHaveBeenCalledWith('[NATIVE] Set Attach JS Hang Flamegraph Failed', expect.any(Error));
+      error.mockRestore();
+    });
+
     test('does not call native when enableNative is false', async () => {
       await initNative(false);
 
       NATIVE.startJsHangTracking(2000, null);
       NATIVE.stopJsHangTracking();
+      NATIVE.setAttachJsHangFlamegraph(true);
 
       expect(RNSentry.startJsHangTracking).not.toHaveBeenCalled();
       expect(RNSentry.stopJsHangTracking).not.toHaveBeenCalled();
+      expect(RNSentry.setAttachJsHangFlamegraph).not.toHaveBeenCalled();
     });
 
     test('does not throw when an older native binary does not have the methods', async () => {
       await initNative(true);
-      const { startJsHangTracking, stopJsHangTracking } = RNSentry;
+      const { startJsHangTracking, stopJsHangTracking, setAttachJsHangFlamegraph } = RNSentry;
       // @ts-expect-error simulates an older native binary
       RNSentry.startJsHangTracking = undefined;
       // @ts-expect-error simulates an older native binary
       RNSentry.stopJsHangTracking = undefined;
+      // @ts-expect-error simulates an older native binary
+      RNSentry.setAttachJsHangFlamegraph = undefined;
 
       expect(() => NATIVE.startJsHangTracking(2000, null)).not.toThrow();
       expect(() => NATIVE.stopJsHangTracking()).not.toThrow();
+      expect(() => NATIVE.setAttachJsHangFlamegraph(true)).not.toThrow();
 
       RNSentry.startJsHangTracking = startJsHangTracking;
       RNSentry.stopJsHangTracking = stopJsHangTracking;
+      RNSentry.setAttachJsHangFlamegraph = setAttachJsHangFlamegraph;
+    });
+
+    test('starts JS hang tracking when only setAttachJsHangFlamegraph is missing', async () => {
+      await initNative(true);
+      const { setAttachJsHangFlamegraph } = RNSentry;
+      // @ts-expect-error simulates a native binary from before the flame graph option
+      RNSentry.setAttachJsHangFlamegraph = undefined;
+
+      expect(() => NATIVE.setAttachJsHangFlamegraph(true)).not.toThrow();
+      NATIVE.startJsHangTracking(2000, 'debug-id');
+
+      expect(RNSentry.startJsHangTracking).toHaveBeenCalledWith(2000, 'debug-id');
+      RNSentry.setAttachJsHangFlamegraph = setAttachJsHangFlamegraph;
     });
   });
 
   describe('replay controls', () => {
     const controls: {
-      name: 'start' | 'startBuffering' | 'stop' | 'pause' | 'resume' | 'flush';
+      name:
+        | 'start'
+        | 'startBuffering'
+        | 'stop'
+        | 'pause'
+        | 'resume'
+        | 'pauseTouchTracking'
+        | 'resumeTouchTracking'
+        | 'flush';
       call: () => Promise<void>;
       native: jest.Mock;
     }[] = [
@@ -1742,6 +1795,16 @@ describe('Tests Native Wrapper', () => {
       { name: 'stop', call: () => NATIVE.stopReplay(), native: RNSentry.stopReplay as jest.Mock },
       { name: 'pause', call: () => NATIVE.pauseReplay(), native: RNSentry.pauseReplay as jest.Mock },
       { name: 'resume', call: () => NATIVE.resumeReplay(), native: RNSentry.resumeReplay as jest.Mock },
+      {
+        name: 'pauseTouchTracking',
+        call: () => NATIVE.pauseReplayTouchTracking(),
+        native: RNSentry.pauseReplayTouchTracking as jest.Mock,
+      },
+      {
+        name: 'resumeTouchTracking',
+        call: () => NATIVE.resumeReplayTouchTracking(),
+        native: RNSentry.resumeReplayTouchTracking as jest.Mock,
+      },
       { name: 'flush', call: () => NATIVE.flushReplay(), native: RNSentry.flushReplay as jest.Mock },
     ];
 
@@ -1786,6 +1849,8 @@ describe('Tests Native Wrapper', () => {
             stop: 'stopReplay',
             pause: 'pauseReplay',
             resume: 'resumeReplay',
+            pauseTouchTracking: 'pauseReplayTouchTracking',
+            resumeTouchTracking: 'resumeReplayTouchTracking',
             flush: 'flushReplay',
           } as const
         )[name];

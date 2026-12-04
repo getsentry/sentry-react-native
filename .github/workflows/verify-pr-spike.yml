@@ -1,0 +1,648 @@
+name: verify-pr spike
+run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metric == '' && format('verify-pr #{0}', inputs.pr) || 'verify-pr spike' }}"
+
+# Test workflow for #7127, to be replaced by the real verify-pr workflow. Started
+# by hand on main; the workflow file always comes from main, whatever `ref` is.
+#
+# The build job checks out `ref` in ref/ and main in main/. It builds the sample
+# without the PR (its packages/core diff from `base_sha` reverse-applied) and
+# with it, rebuilding packages/core before each side so each APK bundles its own
+# JavaScript, and runs the `flow` from the ref branch on each. It holds no
+# secrets. Its step logic is in .github/verify-pr-spike/spike.py, from the main
+# checkout. It hands the fetch job only the ids of each side's error events,
+# read from the sample's `'Event beforeSend:', '<id>'` device log lines.
+#
+# The fetch job checks out nothing and runs no repository code: its logic is
+# inline below. It is the only job that gets SENTRY_AUTH_TOKEN. It checks each
+# event id against a fixed pattern before any request, builds the run ids
+# itself from github.run_id, and refuses any event whose verify.run_id differs.
+#
+# Fetch-only mode: with `fetch_run_id` set, the build job is skipped and the
+# fetch job reads the events given in `fetch_without_ids` and `fetch_with_ids`,
+# expecting the run ids of that earlier run. `ref`, `pr`, `base_sha` and `flow`
+# are not needed then.
+#
+# Probe mode: with `probe_metric` set, the build job is skipped and the fetch
+# job makes one request for that metric's rows of the last 24 hours, to find
+# out whether the token can read metrics. It prints only the URL, the HTTP
+# status, the number of rows and the first row's keys, and uploads nothing.
+#
+# Concurrency and run name: build runs for the same `pr` share a group, so a
+# newer one cancels the one in progress, and show `verify-pr #<pr>` in the run
+# list. Fetch-only and probe runs keep a group of their own and the plain
+# `verify-pr spike` title, even when they are given a `pr` input, so they never
+# cancel a build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      # Not required, so fetch-only mode can leave them out; the build job's
+      # input check still rejects an empty value.
+      ref:
+        description: Branch to build, matching verify/[A-Za-z0-9._-]+
+        required: false
+        type: string
+      pr:
+        description: Number of the PR under test
+        required: false
+        type: string
+      base_sha:
+        description: The PR's base commit; the build reverse-applies the diff from it to `ref` (40 hex characters)
+        required: false
+        type: string
+      flow:
+        description: Maestro flow on `ref` to run, matching .agents/skills/verify-pr/flows/<path>.yml
+        required: false
+        type: string
+      fetch_run_id:
+        description: Fetch-only mode. Id of an earlier run of this workflow, digits only; skips the build job
+        required: false
+        type: string
+      fetch_without_ids:
+        description: Fetch-only mode. Comma-separated ids (32 hex characters) of the "without" side's events, at most 5
+        required: false
+        type: string
+      fetch_with_ids:
+        description: Fetch-only mode. Comma-separated ids (32 hex characters) of the "with" side's events, at most 5
+        required: false
+        type: string
+      probe_metric:
+        description: Probe mode. A metric name, such as react_native.long_task.duration; skips the build job
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metric == '' && format('pr-{0}', inputs.pr) || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  MAESTRO_VERSION: "2.13.0"
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000
+  ANDROID_API_LEVEL: "30"
+  SENTRY_DISABLE_AUTO_UPLOAD: "true"
+
+jobs:
+  build:
+    name: Build and run without and with the PR
+    if: ${{ inputs.fetch_run_id == '' && inputs.probe_metric == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      without_event_ids: ${{ steps.event_ids.outputs.without_event_ids }}
+      with_event_ids: ${{ steps.event_ids.outputs.with_event_ids }}
+    env:
+      # The script and the local action come from main, the code under test from ref.
+      SPIKE: ${{ github.workspace }}/main/.github/verify-pr-spike/spike.py
+      VERIFY_REF_DIR: ${{ github.workspace }}/ref
+      VERIFY_PR: ${{ inputs.pr }}
+      VERIFY_FLOW: ${{ inputs.flow }}
+      BASE_SHA: ${{ inputs.base_sha }}
+      RUN_ID_WITHOUT: gh${{ github.run_id }}-without
+      RUN_ID_WITH: gh${{ github.run_id }}-with
+    steps:
+      - name: Validate the inputs
+        id: validate
+        shell: python
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_PR: ${{ inputs.pr }}
+          INPUT_BASE_SHA: ${{ inputs.base_sha }}
+          INPUT_FLOW: ${{ inputs.flow }}
+        run: |
+          import os
+          import re
+          import sys
+
+          PATTERNS = {
+              "ref": ("INPUT_REF", r"verify/[A-Za-z0-9._-]+"),
+              "pr": ("INPUT_PR", r"[0-9]+"),
+              "base_sha": ("INPUT_BASE_SHA", r"[0-9a-fA-F]{40}"),
+              # No segment starts with a dot, so no "..".
+              "flow": (
+                  "INPUT_FLOW",
+                  r"\.agents/skills/verify-pr/flows/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*"
+                  r"[A-Za-z0-9_-][A-Za-z0-9._-]*\.ya?ml",
+              ),
+          }
+          # Names only: an input's value is never printed.
+          invalid = [
+              name
+              for name, (variable, pattern) in PATTERNS.items()
+              if not re.fullmatch(pattern, os.environ[variable])
+          ]
+          if invalid:
+              sys.exit(f"invalid inputs: {', '.join(invalid)}")
+          print("inputs are valid")
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          path: ref
+          persist-credentials: false
+
+      # Only .github: the script and the disk-cleanup action.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: main
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Check the flow is on the ref branch
+        run: python3 "$SPIKE" flow
+
+      - name: Mark job start
+        run: python3 "$SPIKE" mark job_start
+
+      - name: Disk at start
+        run: python3 "$SPIKE" disk start
+
+      - uses: ./main/.github/actions/disk-cleanup
+
+      - name: Disk after cleanup
+        run: python3 "$SPIKE" disk after_cleanup
+
+      - name: Enable Corepack (NPM)
+        run: npm i -g corepack
+
+      # No yarn or Gradle cache writes: the run starts on main but builds branch
+      # code, and other workflows on main restore those caches.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          package-manager-cache: false
+          node-version: 22
+
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          cache-read-only: true
+
+      - name: Install Maestro
+        uses: dniHze/maestro-test-action@bda8a93211c86d0a05b7a4597c5ad134566fbde4 # pin@v1.0.0
+        with:
+          version: ${{ env.MAESTRO_VERSION }}
+
+      - name: Fail if the Sentry token is in this job
+        shell: python
+        run: |
+          import os
+          import sys
+
+          if "SENTRY_AUTH_TOKEN" in os.environ:
+              sys.exit("SENTRY_AUTH_TOKEN is set in the build job")
+          print("SENTRY_AUTH_TOKEN is not set")
+
+      - name: Install SDK Dependencies
+        working-directory: ref
+        run: yarn install
+
+      - name: Build SDK
+        working-directory: ref
+        run: yarn build
+
+      - name: Reverse-apply the PR
+        run: python3 "$SPIKE" revert
+
+      - name: Build packages/core without the PR
+        working-directory: ref/packages/core
+        run: yarn build
+
+      - name: Build without the PR (clean)
+        run: python3 "$SPIKE" build without
+
+      - name: Restore the PR
+        run: python3 "$SPIKE" restore
+
+      - name: Build packages/core with the PR
+        working-directory: ref/packages/core
+        run: yarn build
+
+      - name: Build with the PR (incremental)
+        run: python3 "$SPIKE" build with
+
+      - name: Check each APK bundles its own JavaScript
+        run: python3 "$SPIKE" check-bundles
+
+      - name: Disk after builds
+        run: python3 "$SPIKE" disk after_builds
+
+      - name: Setup KVM
+        run: python3 "$SPIKE" kvm
+
+      - name: Mark emulator start
+        run: python3 "$SPIKE" mark emulator_start
+
+      - name: Run the flow without and with the PR
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # pin@v2.38.0
+        with:
+          api-level: ${{ env.ANDROID_API_LEVEL }}
+          # A full image: ATD screenshots are all black.
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          disable-animations: true
+          disable-spellchecker: true
+          disk-size: 6144M
+          emulator-options: >
+            -no-window
+            -no-snapshot-save
+            -gpu swiftshader_indirect
+            -noaudio
+            -no-boot-anim
+            -camera-back none
+            -camera-front none
+          script: python3 "$SPIKE" run
+
+      - name: Pass the event ids to the fetch job
+        id: event_ids
+        run: python3 "$SPIKE" outputs
+
+      - name: Disk at end
+        if: ${{ always() && steps.validate.outcome == 'success' }}
+        run: python3 "$SPIKE" disk end
+
+      - name: Summary
+        if: ${{ always() && steps.validate.outcome == 'success' }}
+        run: python3 "$SPIKE" summary
+
+      - name: Upload results, device logs and screenshots
+        if: ${{ always() && steps.validate.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verify-pr-spike
+          path: |
+            ${{ runner.temp }}/verify-pr-spike
+            !${{ runner.temp }}/verify-pr-spike/*.apk
+            !${{ runner.temp }}/verify-pr-spike/*.bundle
+          retention-days: 14
+
+  fetch:
+    name: Fetch the error events from Sentry
+    needs: build
+    # In fetch-only and probe mode the build job is skipped; otherwise it must pass.
+    if: ${{ !cancelled() && (inputs.fetch_run_id != '' || inputs.probe_metric != '' || needs.build.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # No checkout: everything this job runs is in this file.
+      - name: Find and fetch each side's error events
+        shell: python
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+          BUILD_WITHOUT_IDS: ${{ needs.build.outputs.without_event_ids }}
+          BUILD_WITH_IDS: ${{ needs.build.outputs.with_event_ids }}
+          # Fetch-only mode. Checked below before any request.
+          FETCH_RUN_ID: ${{ inputs.fetch_run_id }}
+          FETCH_WITHOUT_IDS: ${{ inputs.fetch_without_ids }}
+          FETCH_WITH_IDS: ${{ inputs.fetch_with_ids }}
+          # Probe mode. Checked below before the request.
+          PROBE_METRIC: ${{ inputs.probe_metric }}
+          FETCH_OUT: ${{ runner.temp }}/verify-pr-spike-events
+        run: |
+          """Reads each side's error events by id and keeps only the fields the check needs.
+
+          Same auth as dev-packages/e2e-tests/maestro/utils/sentryApi.js. Takes each side's
+          event ids from the build job, or from the inputs in fetch-only mode, and checks
+          them before any request. Reads each event from two endpoints: /json/ (the raw
+          event, which drops null-valued tags) and the event detail endpoint (which keeps
+          them). Prints only URLs, status codes and the small files it writes: never the
+          token, the request headers or a response body.
+          """
+
+          import json
+          import os
+          import re
+          import sys
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          API_URL = "https://sentry.io/api/0"
+          ORG = "sentry-sdks"
+          PROJECT = "sentry-react-native"
+          PROJECT_URL = f"{API_URL}/projects/{ORG}/{PROJECT}"
+          JSON_ENDPOINT = "/events/<id>/json/"
+          DETAIL_ENDPOINT = "/events/<id>/"
+          SIDES = ("without", "with")
+          # Per request, including the request itself. A 404 is retried until then: the
+          # event may not be stored yet.
+          DEADLINE_SECONDS = 180
+          RETRY_SECONDS = 5
+          REQUEST_TIMEOUT_SECONDS = 30
+          # Event ids accepted per side.
+          MAX_EVENTS = 5
+          # Statuses no retry can change. A 404 is retried: the event may not be stored yet.
+          FINAL_STATUSES = (400, 401, 403)
+          # The token may be refused on the detail endpoint; /json/ has accepted it so far.
+          REFUSALS = (401, 403)
+          EVENT_ID = re.compile(r"[0-9a-f]{32}")
+          DIGITS = re.compile(r"[0-9]+")
+          # Probe mode: the org's Explore query endpoint with the tracemetrics dataset.
+          PROBE_ENDPOINT = f"/organizations/{ORG}/events/"
+          # Letters, digits, "_", "." and "-", such as react_native.long_task.duration: no
+          # space, quote or colon, so the name can't change the search query around it.
+          METRIC_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}")
+          PROBE_FIELDS = ("id", "trace", "timestamp", "metric.name", "metric.type", "value")
+          PROBE_ROWS = 5
+          KEPT_TAG_PREFIXES = ("verify.", "turbo_module.")
+          OUT = Path(os.environ["FETCH_OUT"])
+
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              # A followed redirect would carry the token to wherever it points.
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+
+          OPENER = urllib.request.build_opener(NoRedirect)
+
+
+          def fetch(url, token, refusals=()):
+              """(status, JSON) for a URL, retried until it exists or the deadline passes.
+
+              A status in `refusals` is returned with no JSON instead of failing.
+              """
+              request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+              deadline = time.monotonic() + DEADLINE_SECONDS
+              attempt = 0
+              while True:
+                  attempt += 1
+                  try:
+                      remaining = max(1, deadline - time.monotonic())
+                      timeout = min(REQUEST_TIMEOUT_SECONDS, remaining)
+                      with OPENER.open(request, timeout=timeout) as response:
+                          body = json.loads(response.read())
+                      print(f"{url}: HTTP 200 on attempt {attempt}", flush=True)
+                      return 200, body
+                  except urllib.error.HTTPError as error:
+                      status = f"HTTP {error.code}"
+                      error.close()
+                      if error.code in refusals:
+                          return error.code, None
+                      # sentryApi.js gives up on 403 only; 400, 401 and redirects cannot
+                      # succeed on a retry either.
+                      if error.code in FINAL_STATUSES or 300 <= error.code < 400:
+                          raise RuntimeError(f"{url}: {status}, not retrying") from None
+                  except OSError as error:
+                      status = type(error).__name__
+                  if time.monotonic() + RETRY_SECONDS > deadline:
+                      raise RuntimeError(
+                          f"{url}: not available after {attempt} attempts in "
+                          f"{DEADLINE_SECONDS} s, last result {status}"
+                      )
+                  print(f"{url}: {status} on attempt {attempt}, retrying", flush=True)
+                  time.sleep(RETRY_SECONDS)
+
+
+          def kept(tags):
+              keys = sorted(k for k in tags if isinstance(k, str) and k.startswith(KEPT_TAG_PREFIXES))
+              return {key: tags[key] for key in keys}
+
+
+          def raw_tags(event):
+              """/json/ tags: [key, value] pairs, without the tags whose value is null."""
+              tags = event.get("tags") or []
+              pairs = tags.items() if isinstance(tags, dict) else tags
+              return {key: value for key, value in pairs}
+
+
+          def detail_tags(event):
+              """Detail endpoint tags: {key, value} objects, null values kept."""
+              return {tag.get("key"): tag.get("value") for tag in event.get("tags") or []}
+
+
+          def error_fields(errors):
+              """Each error's type and the field it names. Never its rejected value."""
+              fields = []
+              for error in errors or []:
+                  # /json/ has the name at the top level, the detail endpoint under "data".
+                  name = error.get("name") or (error.get("data") or {}).get("name")
+                  fields.append({"type": error.get("type"), "name": name})
+              return fields
+
+
+          def meta_error_codes(meta):
+              """The error codes in /json/'s _meta.tags, without the original values.
+
+              Keys are paths into the event's raw tag list, such as "3.1" for the value
+              of the fourth tag.
+              """
+              codes = {}
+
+              def walk(node, path):
+                  for key, child in node.items():
+                      if key == "":
+                          errors = (child or {}).get("err") or []
+                          codes[".".join(path)] = [e[0] if isinstance(e, list) else e for e in errors]
+                      elif isinstance(child, dict):
+                          walk(child, [*path, key])
+
+              walk(meta, [])
+              return codes
+
+
+          def exception_frames(exceptions):
+              """Each exception's type and frames, as Sentry stored them, oldest frame first.
+
+              Only filename, function and in_app: in_app is the stored value, after
+              Sentry's own in-app rules ran.
+              """
+              return [
+                  {
+                      "type": exception.get("type"),
+                      "frames": [
+                          {
+                              "filename": frame.get("filename"),
+                              "function": frame.get("function"),
+                              "in_app": frame.get("in_app"),
+                          }
+                          for frame in (exception.get("stacktrace") or {}).get("frames") or []
+                      ],
+                  }
+                  for exception in exceptions
+              ]
+
+
+          def check_run_id(tags, event_id, run_id, endpoint):
+              if tags.get("verify.run_id") != run_id:
+                  raise RuntimeError(f"{event_id}: refused, verify.run_id from {endpoint} is not {run_id}")
+
+
+          def summarize(event_id, run_id, raw, detail_status, detail):
+              """The fields under comparison, after checking both responses are this run's."""
+              if raw.get("event_id") != event_id:
+                  raise RuntimeError(f"{event_id}: the {JSON_ENDPOINT} response is for another event")
+              tags = raw_tags(raw)
+              check_run_id(tags, event_id, run_id, JSON_ENDPOINT)
+              exceptions = (raw.get("exception") or {}).get("values") or []
+              summary = {
+                  "event_id": event_id,
+                  "detail_status": detail_status,
+                  "platform": raw.get("platform"),
+                  # Sentry lists chained exceptions innermost first; the last is the
+                  # one the issue is titled after.
+                  "exception_type": exceptions[-1].get("type") if exceptions else None,
+                  "exceptions": exception_frames(exceptions),
+              }
+              source = {
+                  "event_id": JSON_ENDPOINT,
+                  "platform": JSON_ENDPOINT,
+                  "exception_type": JSON_ENDPOINT,
+                  "exceptions": JSON_ENDPOINT,
+              }
+              if detail is not None:
+                  if detail.get("eventID") != event_id:
+                      raise RuntimeError(f"{event_id}: the {DETAIL_ENDPOINT} response is for another event")
+                  tags = detail_tags(detail)
+                  check_run_id(tags, event_id, run_id, DETAIL_ENDPOINT)
+                  summary["tags"] = kept(tags)
+                  summary["errors"] = error_fields(detail.get("errors"))
+                  source["tags"] = source["errors"] = DETAIL_ENDPOINT
+              else:
+                  summary["tags"] = kept(tags)
+                  summary["errors"] = error_fields(raw.get("errors"))
+                  source["tags"] = source["errors"] = JSON_ENDPOINT
+                  meta = (raw.get("_meta") or {}).get("tags")
+                  if meta:
+                      summary["_meta.tags"] = meta_error_codes(meta)
+                      source["_meta.tags"] = JSON_ENDPOINT
+              summary["source"] = source
+              return summary
+
+
+          def read_event(event_id, run_id, token):
+              url = PROJECT_URL + JSON_ENDPOINT.replace("<id>", event_id)
+              _, raw = fetch(url, token)
+              url = PROJECT_URL + DETAIL_ENDPOINT.replace("<id>", event_id)
+              detail_status, detail = fetch(url, token, REFUSALS)
+              if detail is None:
+                  print(f"{url}: HTTP {detail_status}, falling back to {JSON_ENDPOINT}", flush=True)
+              return summarize(event_id, run_id, raw, detail_status, detail)
+
+
+          def event_ids(side, value):
+              """A side's event ids from a comma-separated list. Never prints the value."""
+              ids = [event_id.strip() for event_id in value.split(",")] if value else []
+              if not ids:
+                  raise ValueError(f"{side}: no event ids")
+              if len(ids) > MAX_EVENTS:
+                  raise ValueError(f"{side}: {len(ids)} event ids, at most {MAX_EVENTS}")
+              if not all(EVENT_ID.fullmatch(event_id) for event_id in ids):
+                  raise ValueError(f"{side}: an event id is not 32 lowercase hex characters")
+              return ids
+
+
+          def sides():
+              """Each side's expected run id and event ids, checked before any request."""
+              fetch_run_id = os.environ["FETCH_RUN_ID"]
+              if fetch_run_id:
+                  if not DIGITS.fullmatch(fetch_run_id):
+                      raise ValueError("fetch_run_id is not digits")
+                  run, source = fetch_run_id, "FETCH"
+              else:
+                  run, source = os.environ["WORKFLOW_RUN_ID"], "BUILD"
+              return {
+                  # Built in this job; only the event ids come from the build job or the inputs.
+                  side: (f"gh{run}-{side}", event_ids(side, os.environ[f"{source}_{side.upper()}_IDS"]))
+                  for side in SIDES
+              }
+
+
+          def probe(metric_name, token):
+              """One request for the metric's rows of the last 24 hours.
+
+              Prints only the URL, the HTTP status, the number of rows and the first row's
+              keys: never a value or the response body.
+              """
+              params = urllib.parse.urlencode(
+                  [
+                      ("dataset", "tracemetrics"),
+                      ("project", PROJECT),
+                      ("statsPeriod", "24h"),
+                      ("query", f"metric.name:{metric_name}"),
+                      ("sort", "-timestamp"),
+                      ("per_page", str(PROBE_ROWS)),
+                      *(("field", field) for field in PROBE_FIELDS),
+                  ]
+              )
+              url = f"{API_URL}{PROBE_ENDPOINT}?{params}"
+              request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+              try:
+                  with OPENER.open(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                      body = json.loads(response.read())
+              except urllib.error.HTTPError as error:
+                  # Also a refused redirect: NoRedirect turns it into an HTTPError.
+                  error.close()
+                  print(f"{url}: HTTP {error.code}", flush=True)
+                  sys.exit(f"probe: HTTP {error.code}")
+              except OSError as error:
+                  print(f"{url}: {type(error).__name__}", flush=True)
+                  sys.exit(f"probe: {type(error).__name__}")
+              rows = body.get("data") or []
+              print(f"{url}: HTTP 200", flush=True)
+              print(f"rows: {len(rows)}", flush=True)
+              print(f"first row keys: {', '.join(sorted(rows[0])) if rows else 'none'}", flush=True)
+
+
+          def main():
+              metric_name = os.environ["PROBE_METRIC"]
+              if metric_name:
+                  if os.environ["FETCH_RUN_ID"]:
+                      sys.exit("invalid inputs: probe_metric and fetch_run_id are exclusive")
+                  if not METRIC_NAME.fullmatch(metric_name):
+                      sys.exit("invalid inputs: probe_metric is not a metric name")
+                  token = os.environ.get("SENTRY_AUTH_TOKEN", "")
+                  if not token:
+                      sys.exit("SENTRY_AUTH_TOKEN is empty")
+                  probe(metric_name, token)
+                  return
+              try:
+                  checked = sides()
+              except ValueError as error:
+                  sys.exit(f"invalid event ids or run id: {error}")
+              token = os.environ.get("SENTRY_AUTH_TOKEN", "")
+              if not token:
+                  sys.exit("SENTRY_AUTH_TOKEN is empty")
+              OUT.mkdir(parents=True, exist_ok=True)
+              failures = []
+              for side, (run_id, ids) in checked.items():
+                  try:
+                      events = [read_event(event_id, run_id, token) for event_id in ids]
+                  except (RuntimeError, ValueError, AttributeError, TypeError) as error:
+                      # None of these messages carries a response body.
+                      failures.append(f"{side}: {type(error).__name__}: {error}")
+                      continue
+                  result = {"run_id": run_id, "events": events}
+                  text = json.dumps(result, indent=2) + "\n"
+                  (OUT / f"{side}.json").write_text(text)
+                  print(f"{side}.json:\n{text}", flush=True)
+              if failures:
+                  sys.exit("\n".join(failures))
+
+
+          main()
+
+
+      - name: Upload the fetched fields
+        # Probe mode writes no files.
+        if: ${{ always() && inputs.probe_metric == '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verify-pr-spike-events
+          path: ${{ runner.temp }}/verify-pr-spike-events
+          retention-days: 14

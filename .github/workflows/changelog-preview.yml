@@ -15,4 +15,4 @@ permissions:
 
 jobs:
   changelog-preview:
-    uses: getsentry/craft/.github/workflows/changelog-preview.yml@b2a6fa4904f37b46f34b82330e0f3bf02a40f681 # 3.13.0
+    uses: getsentry/craft/.github/workflows/changelog-preview.yml@8a44f9201773f8c162ba046c9ac1b068de2a5386 # 3.14.1

@@ -156,6 +156,7 @@ export interface BaseReactNativeOptions {
     anrProfilingSampleRate?: number;
     appHangTimeoutInterval?: number;
     attachAllThreads?: boolean;
+    attachJsHangFlamegraph?: boolean;
     attachScreenshot?: boolean;
     attachThreads?: boolean;
     attachViewHierarchy?: boolean;
@@ -737,6 +738,7 @@ export const longTaskIntegration: (options?: LongTaskOptions) => Integration;
 export interface LongTaskOptions {
     minDurationMs?: number;
     sampleRate?: number;
+    spans?: boolean;
 }
 
 // @public (undocumented)
@@ -968,7 +970,9 @@ export interface Replay extends Integration {
     getRecordingMode?(): ReplayRecordingMode | undefined;
     getReplayId(): string | undefined | null;
     pause(): void;
+    pauseTouchTracking(): void;
     resume(): void;
+    resumeTouchTracking(): void;
     start(): void;
     startBuffering(): void;
     stop(): Promise<void>;

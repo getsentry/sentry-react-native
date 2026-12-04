@@ -10,6 +10,57 @@
 
 ### Features
 
+- Upload source maps and debug files with the Sentry CLI v4 (npm package `sentry`), and fall back to the Sentry CLI v3 (`@sentry/cli`) where v4 can't run ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+  - The SDK passes the `sentry.properties` and `.env` values to the v4 CLI as environment variables, including the `http.proxy_*` and `log.level` keys and the `CURL_CA_BUNDLE` and `SSL_CERT_FILE` CA bundles.
+  - The SDK translates the v3 flags `--force-foreground`, `--quiet`, `--silent`, `--allow-failure`, `--wait-for`, `--auth-token`, `--url` and `--header` in `SENTRY_CLI_EXTRA_ARGS`, `SENTRY_CLI_RN_XCODE_EXTRA_ARGS` and `SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS` for v4, and warns. Other v3-only flags fail with v4. See the [v3 migration guide](https://cli.sentry.dev/migrating-from-v3/).
+  - A `SENTRY_CLI_EXECUTABLE` or `cli.executable` that points to a v3 CLI still gets the v3 arguments. On Node.js before 20, or when the `sentry` package isn't installed, the SDK uses the v3 CLI.
+  - The v4 CLI doesn't read the `http.verify_ssl`, `http.keepalive`, `http.max_retries` or `dif.*` keys.
+  - The v4 CLI uploads in the foreground, so the Xcode build waits for the upload to finish. Uploads still don't wait for Sentry to process them.
+  - The v4 CLI uses a self-hosted `url` from `.sentryclirc` only with credentials for that server, otherwise it stops with exit code 13. Its exit codes for other failures also differ from v3.
+  - The v4 CLI sends usage and error telemetry about itself to Sentry. Set `SENTRY_CLI_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` in the build environment to opt out.
+
+### Dependencies
+
+- Bump CLI from v3.8.2 to v4.0.1 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7180](https://github.com/getsentry/sentry-react-native/pull/7180))
+  - [changelog](https://github.com/getsentry/toolkit/releases/tag/cli%404.0.0)
+  - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.0.1)
+
+## 8.38.0
+
+### Features
+
+- Report JS thread hangs as errors on Android with the experimental `enableJsHangTracking` option ([#7111](https://github.com/getsentry/sentry-react-native/pull/7111))
+
+### Fixes
+
+- Fix a crash in the Hermes sampler thread (`invalid pthread_t passed to pthread_kill`) on Android when a profile runs during a reload on the New Architecture ([#7157](https://github.com/getsentry/sentry-react-native/pull/7157))
+- Keep Hermes `InternalBytecode.js` frames out of app on sentry.io, so they no longer drive issue grouping ([#7138](https://github.com/getsentry/sentry-react-native/pull/7138))
+  - The frames are now sent as `app:///node_modules/hermes/InternalBytecode.js`. Issues whose grouping included these frames may regroup.
+- Use `Date.now()` for span and log timestamps, so they stay correct after the device sleeps. This also fixes time to display spans that included the sleep time and ended as `deadline_exceeded` ([#7168](https://github.com/getsentry/sentry-react-native/pull/7168), [#7170](https://github.com/getsentry/sentry-react-native/pull/7170))
+
+### Dependencies
+
+- Bump Android SDK from v8.66.0 to v8.67.0 ([#7167](https://github.com/getsentry/sentry-react-native/pull/7167))
+  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8670)
+  - [diff](https://github.com/getsentry/sentry-java/compare/8.66.0...8.67.0)
+- Bump Cocoa SDK from v9.36.0 to v9.36.1 ([#7174](https://github.com/getsentry/sentry-react-native/pull/7174))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9361)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.36.0...9.36.1)
+
+## 8.37.0
+
+### Features
+
+- Add the `spans` option to `longTaskIntegration` to report the long tasks that overlap a transaction as `ui.long-task` child spans ([#7110](https://github.com/getsentry/sentry-react-native/pull/7110))
+  - The spans are off by default. With tracing enabled, they count toward the span quota, and a long task during the idle wait of a navigation transaction can make it end later.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    tracesSampleRate: 1.0,
+    integrations: [Sentry.longTaskIntegration({ spans: true })],
+  });
+  ```
 - Create the Android view managers of the SDK on demand, so React Native 0.89+ with the New Architecture does not build their view configs at startup ([#7049](https://github.com/getsentry/sentry-react-native/pull/7049))
 - Report MetricKit hangs on iOS as flame graph attachments with the experimental `metricKitHangReportingMode` option ([#7059](https://github.com/getsentry/sentry-react-native/pull/7059))
   - With `flamegraphAttachment`, the native SDK attaches the aggregated call trees of a MetricKit hang diagnostic as a flame graph, which the backend symbolicates. The default `legacy` mode reports the flattened call stack tree.
@@ -20,6 +71,26 @@
     enableMetricKit: true,
     metricKitHangReportingMode: 'flamegraphAttachment',
   });
+  ```
+- Attach a flame graph of the sampled JS stacks to JS hang events on iOS with the experimental `attachJsHangFlamegraph` option ([#7042](https://github.com/getsentry/sentry-react-native/pull/7042))
+  - The flame graph shows where the JS thread spent its time in the sample window of about 300 ms when the SDK detected the hang. It requires `enableJsHangTracking` and Hermes.
+  - The frames in the flame graph are not yet symbolicated with source maps.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    enableJsHangTracking: true,
+    attachJsHangFlamegraph: true,
+  });
+  ```
+- Add `pauseTouchTracking()` and `resumeTouchTracking()` to the Session Replay API ([#7030](https://github.com/getsentry/sentry-react-native/pull/7030))
+  - Use them to stop recording touch positions on sensitive screens, for example a custom PIN pad. Screenshots and breadcrumbs continue to be recorded.
+  - They are independent of `pause()` and `resume()`. Touch tracking stays paused across new replays until you call `resumeTouchTracking()`.
+
+  ```js
+  Sentry.getReplay()?.pauseTouchTracking();
+  // Show the PIN pad.
+  Sentry.getReplay()?.resumeTouchTracking();
   ```
 
 ### Fixes
@@ -35,9 +106,12 @@
 
 ### Dependencies
 
-- Bump Android SDK from v8.64.0 to v8.65.1 ([#7058](https://github.com/getsentry/sentry-react-native/pull/7058), [#7089](https://github.com/getsentry/sentry-react-native/pull/7089))
-  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8651)
-  - [diff](https://github.com/getsentry/sentry-java/compare/8.64.0...8.65.1)
+- Bump Android SDK from v8.64.0 to v8.66.0 ([#7058](https://github.com/getsentry/sentry-react-native/pull/7058), [#7089](https://github.com/getsentry/sentry-react-native/pull/7089), [#7112](https://github.com/getsentry/sentry-react-native/pull/7112))
+  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8660)
+  - [diff](https://github.com/getsentry/sentry-java/compare/8.64.0...8.66.0)
+- Bump Cocoa SDK from v9.35.0 to v9.36.0 ([#7114](https://github.com/getsentry/sentry-react-native/pull/7114))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9360)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.35.0...9.36.0)
 
 ## 8.36.0
 

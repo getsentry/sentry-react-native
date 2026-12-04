@@ -153,6 +153,7 @@ android {
         targetSdkVersion safeExtGet('targetSdkVersion', 31)
         versionCode 1
         versionName "1.0"
+        consumerProguardFiles 'proguard-rules.pro'
         ndk {
             abiFilters(*reactNativeArchitectures())
         }
@@ -185,7 +186,7 @@ android {
     }
 }
 
-def sentryAndroidVersion = '8.65.1'
+def sentryAndroidVersion = '8.67.0'
 
 dependencies {
     compileOnly files('libs/replay-stubs.jar')

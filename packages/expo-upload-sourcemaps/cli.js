@@ -14,28 +14,164 @@ function getEnvVar(varname) {
   return process.env[varname];
 }
 
-function resolveSentryCliBin() {
+// TODO(next major): remove the Sentry CLI v3 (`@sentry/cli`) fallback and `uploadWithSentryCliV3`.
+// See https://github.com/getsentry/sentry-react-native/issues/7073
+const SENTRY_CLI_V4_MIN_NODE_MAJOR = 20;
+
+/** The major version that `executable --version` reports, or `undefined` when it can't tell. */
+function getSentryCliMajorVersion(executable) {
+  const result = spawnSync(executable, ['--version'], { encoding: 'utf8' });
+  const match = /(\d+)\.\d+\.\d+/.exec(`${result.stdout || ''}`);
+  return match ? Number(match[1]) : undefined;
+}
+
+function resolveFromThisPackage(request) {
+  try {
+    return require.resolve(request, { paths: [require.resolve('@sentry/expo-upload-sourcemaps/package.json')] });
+  } catch (_error) {
+    return require.resolve(request);
+  }
+}
+
+/**
+ * Returns the command that runs the Sentry CLI and its major version: the configured executable, `node` with the
+ * `sentry` (v4) package's CLI, or the `@sentry/cli` (v3) package's CLI when this Node.js can't run v4 or it isn't
+ * installed.
+ */
+function resolveSentryCli() {
   const configuredExecutable = getEnvVar(SENTRY_CLI_EXECUTABLE);
   if (configuredExecutable) {
-    return configuredExecutable;
+    const major = getSentryCliMajorVersion(configuredExecutable);
+    return { command: [configuredExecutable], major: major !== undefined && major < 4 ? 3 : 4 };
   }
 
-  let dependencyRelativeError;
-  try {
-    return require.resolve('@sentry/cli/bin/sentry-cli', {
-      paths: [require.resolve('@sentry/expo-upload-sourcemaps/package.json')],
-    });
-  } catch (error) {
-    dependencyRelativeError = error;
+  let v4Error;
+  if (Number(process.versions.node.split('.')[0]) >= SENTRY_CLI_V4_MIN_NODE_MAJOR) {
+    try {
+      return { command: [process.execPath, require(resolveFromThisPackage('sentry')).getPath()], major: 4 };
+    } catch (error) {
+      v4Error = error;
+    }
   }
 
   try {
-    return require.resolve('@sentry/cli/bin/sentry-cli');
+    return { command: [resolveFromThisPackage('@sentry/cli/bin/sentry-cli')], major: 3 };
   } catch (error) {
-    console.error(`Could not resolve sentry-cli. Set ${SENTRY_CLI_EXECUTABLE} to the sentry-cli executable path.`);
-    console.error('Dependency-relative resolution failed:', dependencyRelativeError);
-    console.error('Standard resolution failed:', error);
+    console.error(`Could not resolve the Sentry CLI. Set ${SENTRY_CLI_EXECUTABLE} to the sentry executable path.`);
+    if (v4Error) {
+      console.error('Resolving the sentry package failed:', v4Error);
+    }
+    console.error('Resolving the @sentry/cli package failed:', error);
     process.exit(1);
+  }
+}
+
+function readAndPrintJSONFile(filePath) {
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`The file "${filePath}" does not exist.`);
+  }
+  try {
+    const data = fs.readFileSync(filePath, 'utf8');
+    return JSON.parse(data);
+  } catch (err) {
+    console.error('Error reading or parsing JSON file:', err);
+    throw err;
+  }
+}
+
+function writeJSONFile(filePath, object) {
+  const updatedJsonString = JSON.stringify(object, null, 2);
+  fs.writeFileSync(filePath, updatedJsonString, 'utf8');
+}
+
+function isAsset(filename) {
+  return filename.endsWith('.map') || filename.endsWith('.js') || filename.endsWith('.hbc');
+}
+
+function getAssetPathsSync(directory) {
+  const files = [];
+  const items = fs.readdirSync(directory, { withFileTypes: true });
+
+  for (const item of items) {
+    const fullPath = path.join(directory, item.name);
+    if (item.isDirectory()) {
+      files.push(...getAssetPathsSync(fullPath));
+    } else if (item.isFile() && isAsset(item.name)) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+function groupAssets(assetPaths) {
+  const groups = {};
+  for (const assetPath of assetPaths) {
+    const parsedPath = path.parse(assetPath);
+    const extname = parsedPath.ext;
+    const assetGroupName = extname === '.map' ? path.join(parsedPath.dir, parsedPath.name) : path.format(parsedPath);
+    if (!groups[assetGroupName]) {
+      groups[assetGroupName] = [assetPath];
+    } else {
+      groups[assetGroupName].push(assetPath);
+    }
+  }
+  return groups;
+}
+
+/** Uploads each bundle and source map pair with Sentry CLI v3, which takes the files, not a directory. */
+function uploadWithSentryCliV3(sentryCliBin, outputDir, env) {
+  const files = getAssetPathsSync(outputDir);
+  const groupedAssets = groupAssets(files);
+
+  const totalAssets = Object.keys(groupedAssets).length;
+  let numAssetsUploaded = 0;
+  for (const [assetGroupName, assets] of Object.entries(groupedAssets)) {
+    const sourceMapPath = assets.find(asset => asset.endsWith('.map'));
+    if (sourceMapPath) {
+      const sourceMap = readAndPrintJSONFile(sourceMapPath);
+      if (sourceMap.debugId) {
+        sourceMap.debug_id = sourceMap.debugId;
+      }
+      writeJSONFile(sourceMapPath, sourceMap);
+      console.log(`⬆️ Uploading ${assetGroupName} bundle and sourcemap...`);
+    } else {
+      console.log(`❓ Sourcemap for ${assetGroupName} not found, skipping...`);
+      continue;
+    }
+
+    const isHermes = assets.find(asset => asset.endsWith('.hbc'));
+
+    // Build arguments array for spawnSync (no shell interpretation needed)
+    const args = ['sourcemaps', 'upload'];
+    if (isHermes) {
+      args.push('--debug-id-reference');
+    }
+    args.push(...assets);
+
+    const result = spawnSync(sentryCliBin, args, { env, stdio: 'inherit' });
+
+    if (result.error) {
+      console.error('Failed to upload sourcemaps:', result.error);
+      process.exit(1);
+    }
+    if (result.status !== 0) {
+      if (result.signal) {
+        console.error(`sentry-cli was terminated by signal ${result.signal}`);
+      } else {
+        console.error(`sentry-cli exited with status ${result.status}`);
+      }
+      process.exit(result.status || 1);
+    }
+    numAssetsUploaded++;
+  }
+
+  if (numAssetsUploaded === totalAssets) {
+    console.log('✅ Uploaded bundles and sourcemaps to Sentry successfully.');
+  } else {
+    console.warn(
+      `⚠️  Uploaded ${numAssetsUploaded} of ${totalAssets} bundles and sourcemaps. ${numAssetsUploaded === 0 ? 'Ensure you are running `expo export` with the `--source-maps` flag.' : ''
+      }`,
+    );
   }
 }
 
@@ -126,58 +262,6 @@ function getSentryPropertiesFromFile() {
   return null;
 }
 
-function readAndPrintJSONFile(filePath) {
-  if (!fs.existsSync(filePath)) {
-    throw new Error(`The file "${filePath}" does not exist.`);
-  }
-  try {
-    const data = fs.readFileSync(filePath, 'utf8');
-    return JSON.parse(data);
-  } catch (err) {
-    console.error('Error reading or parsing JSON file:', err);
-    throw err;
-  }
-}
-
-function writeJSONFile(filePath, object) {
-  const updatedJsonString = JSON.stringify(object, null, 2);
-  fs.writeFileSync(filePath, updatedJsonString, 'utf8');
-}
-
-function isAsset(filename) {
-  return filename.endsWith('.map') || filename.endsWith('.js') || filename.endsWith('.hbc');
-}
-
-function getAssetPathsSync(directory) {
-  const files = [];
-  const items = fs.readdirSync(directory, { withFileTypes: true });
-
-  for (const item of items) {
-    const fullPath = path.join(directory, item.name);
-    if (item.isDirectory()) {
-      files.push(...getAssetPathsSync(fullPath));
-    } else if (item.isFile() && isAsset(item.name)) {
-      files.push(fullPath);
-    }
-  }
-  return files;
-}
-
-function groupAssets(assetPaths) {
-  const groups = {};
-  for (const assetPath of assetPaths) {
-    const parsedPath = path.parse(assetPath);
-    const extname = parsedPath.ext;
-    const assetGroupName = extname === '.map' ? path.join(parsedPath.dir, parsedPath.name) : path.format(parsedPath);
-    if (!groups[assetGroupName]) {
-      groups[assetGroupName] = [assetPath];
-    } else {
-      groups[assetGroupName].push(assetPath);
-    }
-  }
-  return groups;
-}
-
 function loadDotenv(dotenvPath) {
   try {
     const dotenvFile = fs.readFileSync(dotenvPath, 'utf-8');
@@ -214,7 +298,7 @@ let sentryOrg = getEnvVar(SENTRY_ORG);
 let sentryUrl = getEnvVar(SENTRY_URL);
 let sentryProject = getEnvVar(SENTRY_PROJECT);
 let authToken = getEnvVar(SENTRY_AUTH_TOKEN);
-const sentryCliBin = resolveSentryCliBin();
+const sentryCli = resolveSentryCli();
 
 if (!sentryOrg || !sentryProject || !sentryUrl) {
   console.log('🐕 Fetching from expo config...');
@@ -279,65 +363,60 @@ if (!outputDir) {
   console.error('Example: npx @sentry/expo-upload-sourcemaps dist');
   process.exit(1);
 }
+if (!fs.existsSync(outputDir)) {
+  console.error(`The directory "${outputDir}" does not exist.`);
+  process.exit(1);
+}
 
-const files = getAssetPathsSync(outputDir);
-const groupedAssets = groupAssets(files);
-
-const totalAssets = Object.keys(groupedAssets).length;
-let numAssetsUploaded = 0;
-for (const [assetGroupName, assets] of Object.entries(groupedAssets)) {
-  const sourceMapPath = assets.find(asset => asset.endsWith('.map'));
-  if (sourceMapPath) {
-    const sourceMap = readAndPrintJSONFile(sourceMapPath);
-    if (sourceMap.debugId) {
-      sourceMap.debug_id = sourceMap.debugId;
-    }
-    writeJSONFile(sourceMapPath, sourceMap);
-    console.log(`⬆️ Uploading ${assetGroupName} bundle and sourcemap...`);
-  } else {
-    console.log(`❓ Sourcemap for ${assetGroupName} not found, skipping...`);
-    continue;
-  }
-
-  const isHermes = assets.find(asset => asset.endsWith('.hbc'));
-
-  // Build arguments array for spawnSync (no shell interpretation needed)
-  const args = ['sourcemaps', 'upload'];
-  if (isHermes) {
-    args.push('--debug-id-reference');
-  }
-  args.push(...assets);
-
-  const result = spawnSync(sentryCliBin, args, {
-    env: {
-      ...process.env,
-      [SENTRY_PROJECT]: sentryProject,
-      [SENTRY_ORG]: sentryOrg,
-      [SENTRY_URL]: sentryUrl
-    },
-    stdio: 'inherit',
+if (sentryCli.major === 3) {
+  uploadWithSentryCliV3(sentryCli.command[0], outputDir, {
+    ...process.env,
+    [SENTRY_PROJECT]: sentryProject,
+    [SENTRY_ORG]: sentryOrg,
+    [SENTRY_URL]: sentryUrl,
   });
-
-  if (result.error) {
-    console.error('Failed to upload sourcemaps:', result.error);
-    process.exit(1);
-  }
-  if (result.status !== 0) {
-    if (result.signal) {
-      console.error(`sentry-cli was terminated by signal ${result.signal}`);
-    } else {
-      console.error(`sentry-cli exited with status ${result.status}`);
-    }
-    process.exit(result.status || 1);
-  }
-  numAssetsUploaded++;
+  process.exit(0);
 }
 
-if (numAssetsUploaded === totalAssets) {
-  console.log('✅ Uploaded bundles and sourcemaps to Sentry successfully.');
-} else {
-  console.warn(
-    `⚠️  Uploaded ${numAssetsUploaded} of ${totalAssets} bundles and sourcemaps. ${numAssetsUploaded === 0 ? 'Ensure you are running `expo export` with the `--source-maps` flag.' : ''
-    }`,
-  );
+// The bundles carry debug IDs from the Metro plugin, so upload them as they are (`--no-rewrite`):
+// Hermes bytecode (.hbc) can't take an injected snippet. The CLI reads the debug ID from the sourcemap.
+const [command, ...commandArgs] = sentryCli.command;
+const args = [
+  ...commandArgs,
+  'sourcemap',
+  'upload',
+  outputDir,
+  '--ext',
+  '.js,.hbc',
+  '--no-rewrite',
+  // Like an export without source maps, an output with no bundle and sourcemap pairs only warns.
+  '--allow-empty',
+  // In CI, the Sentry CLI waits for Sentry to process the upload. Don't wait.
+  '--no-wait',
+];
+
+const result = spawnSync(command, args, {
+  env: {
+    ...process.env,
+    [SENTRY_PROJECT]: sentryProject,
+    [SENTRY_ORG]: sentryOrg,
+    [SENTRY_URL]: sentryUrl,
+    // Let the token win over a login stored by `sentry auth login`, as it did with sentry-cli v3.
+    SENTRY_FORCE_ENV_TOKEN: process.env.SENTRY_FORCE_ENV_TOKEN || '1',
+  },
+  stdio: 'inherit',
+});
+
+if (result.error) {
+  console.error('Failed to upload sourcemaps:', result.error);
+  process.exit(1);
 }
+if (result.status !== 0) {
+  if (result.signal) {
+    console.error(`sentry was terminated by signal ${result.signal}`);
+  } else {
+    console.error(`sentry exited with status ${result.status}`);
+  }
+  process.exit(result.status || 1);
+}
+console.log('✅ Uploaded bundles and sourcemaps to Sentry successfully.');

@@ -83,7 +83,15 @@ interface SentryNativeWrapper {
   _serializeObject(data: { [key: string]: unknown }): { [key: string]: string };
   _isModuleLoaded(module: Spec | undefined): module is Spec;
   _callReplayControl(
-    method: 'startReplay' | 'startReplayBuffering' | 'stopReplay' | 'pauseReplay' | 'resumeReplay' | 'flushReplay',
+    method:
+      | 'startReplay'
+      | 'startReplayBuffering'
+      | 'stopReplay'
+      | 'pauseReplay'
+      | 'resumeReplay'
+      | 'pauseReplayTouchTracking'
+      | 'resumeReplayTouchTracking'
+      | 'flushReplay',
   ): Promise<void>;
 
   isNativeAvailable(): boolean;
@@ -108,6 +116,7 @@ interface SentryNativeWrapper {
   resumeAppHangTracking(): void;
   startJsHangTracking(timeoutIntervalMs: number, bundleDebugId: string | null): void;
   stopJsHangTracking(): void;
+  setAttachJsHangFlamegraph(enabled: boolean): void;
 
   addBreadcrumb(breadcrumb: Breadcrumb): void;
   // oxlint-disable-next-line typescript-eslint(no-explicit-any)
@@ -159,6 +168,8 @@ interface SentryNativeWrapper {
   stopReplay(): Promise<void>;
   pauseReplay(): Promise<void>;
   resumeReplay(): Promise<void>;
+  pauseReplayTouchTracking(): Promise<void>;
+  resumeReplayTouchTracking(): Promise<void>;
   flushReplay(): Promise<void>;
   registerReplayTraceId(traceId: string): void;
 
@@ -352,6 +363,7 @@ export const NATIVE: SentryNativeWrapper = {
       androidProfilingOptions,
       enableJsHangTracking,
       jsHangTimeoutInterval,
+      attachJsHangFlamegraph,
       ...remainingOptions
     } = options;
     /* oxlint-enable typescript-eslint(no-unused-vars) */
@@ -807,6 +819,22 @@ export const NATIVE: SentryNativeWrapper = {
     }
   },
 
+  setAttachJsHangFlamegraph(enabled: boolean): void {
+    if (
+      !this.enableNative ||
+      !this._isModuleLoaded(RNSentry) ||
+      typeof RNSentry.setAttachJsHangFlamegraph !== 'function'
+    ) {
+      return;
+    }
+
+    try {
+      RNSentry.setAttachJsHangFlamegraph(enabled);
+    } catch (error) {
+      debug.error('[NATIVE] Set Attach JS Hang Flamegraph Failed', error);
+    }
+  },
+
   isNativeAvailable(): boolean {
     if (!RNSentry) {
       RNSentry = getRNSentryModule();
@@ -1025,6 +1053,14 @@ export const NATIVE: SentryNativeWrapper = {
     return this._callReplayControl('resumeReplay');
   },
 
+  pauseReplayTouchTracking(): Promise<void> {
+    return this._callReplayControl('pauseReplayTouchTracking');
+  },
+
+  resumeReplayTouchTracking(): Promise<void> {
+    return this._callReplayControl('resumeReplayTouchTracking');
+  },
+
   flushReplay(): Promise<void> {
     return this._callReplayControl('flushReplay');
   },
@@ -1035,7 +1071,15 @@ export const NATIVE: SentryNativeWrapper = {
    * cached, older) native binary predates the method - it never throws.
    */
   _callReplayControl(
-    method: 'startReplay' | 'startReplayBuffering' | 'stopReplay' | 'pauseReplay' | 'resumeReplay' | 'flushReplay',
+    method:
+      | 'startReplay'
+      | 'startReplayBuffering'
+      | 'stopReplay'
+      | 'pauseReplay'
+      | 'resumeReplay'
+      | 'pauseReplayTouchTracking'
+      | 'resumeReplayTouchTracking'
+      | 'flushReplay',
   ): Promise<void> {
     if (!this.enableNative) {
       debug.warn(`[NATIVE] \`${method}\` is not available when native is disabled.`);
