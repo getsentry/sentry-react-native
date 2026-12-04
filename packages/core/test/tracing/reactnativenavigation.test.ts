@@ -100,6 +100,22 @@ describe('React Native Navigation Instrumentation', () => {
     );
   });
 
+  test('emits the component name as the route id', () => {
+    setupTestClient();
+    const onCurrentRouteChange = jest.fn();
+    client.on('currentRouteChange', onCurrentRouteChange);
+
+    mockEventsRegistry.onCommand('root', {});
+    mockEventsRegistry.onComponentWillAppear({
+      componentId: '0',
+      componentName: 'Test',
+      componentType: 'Component',
+      passProps: {},
+    });
+
+    expect(onCurrentRouteChange).toHaveBeenCalledWith('Test');
+  });
+
   test('start span options are changes by before start span callback', async () => {
     setupTestClient({
       beforeStartSpan: startSpanOptions => {

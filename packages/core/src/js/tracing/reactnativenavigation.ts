@@ -9,6 +9,7 @@ import {
   spanToJSON,
 } from '@sentry/core';
 
+import type { ReactNativeClient } from '../client';
 import type { EmitterSubscription } from '../utils/rnlibrariesinterface';
 import type { ReactNativeTracingIntegration } from './reactnativetracing';
 
@@ -192,6 +193,7 @@ export const reactNativeNavigationIntegration = ({
     });
 
     tracing?.setCurrentRoute(event.componentName);
+    getClient<ReactNativeClient>()?.emit('currentRouteChange', event.componentName);
 
     addBreadcrumb({
       category: 'navigation',
