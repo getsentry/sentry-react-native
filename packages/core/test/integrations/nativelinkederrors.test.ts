@@ -137,23 +137,6 @@ describe('NativeLinkedErrors', () => {
         exception: {
           values: [
             {
-              type: 'Error',
-              value: 'Captured exception',
-              stacktrace: {
-                frames: [
-                  {
-                    colno: 17,
-                    filename: 'app:///Pressability.js',
-                    function: '_performTransitionSideEffects',
-                  },
-                ],
-              },
-              mechanism: {
-                type: 'generic',
-                handled: true,
-              },
-            },
-            {
               type: 'java.lang.RuntimeException',
               value: 'Java error message.',
               stacktrace: {
@@ -174,6 +157,23 @@ describe('NativeLinkedErrors', () => {
                     in_app: true,
                   }),
                 ],
+              },
+            },
+            {
+              type: 'Error',
+              value: 'Captured exception',
+              stacktrace: {
+                frames: [
+                  {
+                    colno: 17,
+                    filename: 'app:///Pressability.js',
+                    function: '_performTransitionSideEffects',
+                  },
+                ],
+              },
+              mechanism: {
+                type: 'generic',
+                handled: true,
               },
             },
           ],
@@ -290,23 +290,6 @@ describe('NativeLinkedErrors', () => {
           values: [
             {
               type: 'Error',
-              value: 'Captured exception',
-              stacktrace: {
-                frames: [
-                  {
-                    colno: 17,
-                    filename: 'app:///Pressability.js',
-                    function: '_performTransitionSideEffects',
-                  },
-                ],
-              },
-              mechanism: {
-                type: 'generic',
-                handled: true,
-              },
-            },
-            {
-              type: 'Error',
               value: 'Objective-c error message.',
               stacktrace: {
                 frames: [
@@ -332,6 +315,23 @@ describe('NativeLinkedErrors', () => {
                     image_addr: '0x7fffe668e000',
                   }),
                 ],
+              },
+            },
+            {
+              type: 'Error',
+              value: 'Captured exception',
+              stacktrace: {
+                frames: [
+                  {
+                    colno: 17,
+                    filename: 'app:///Pressability.js',
+                    function: '_performTransitionSideEffects',
+                  },
+                ],
+              },
+              mechanism: {
+                type: 'generic',
+                handled: true,
               },
             },
           ],
@@ -396,23 +396,6 @@ describe('NativeLinkedErrors', () => {
         exception: {
           values: [
             {
-              type: 'Error',
-              value: 'Captured exception',
-              stacktrace: {
-                frames: [
-                  {
-                    colno: 17,
-                    filename: 'app:///Pressability.js',
-                    function: '_performTransitionSideEffects',
-                  },
-                ],
-              },
-              mechanism: {
-                type: 'generic',
-                handled: true,
-              },
-            },
-            {
               type: 'java.lang.RuntimeException',
               value: 'Java error message.',
               stacktrace: {
@@ -433,6 +416,23 @@ describe('NativeLinkedErrors', () => {
                     in_app: true,
                   }),
                 ],
+              },
+            },
+            {
+              type: 'Error',
+              value: 'Captured exception',
+              stacktrace: {
+                frames: [
+                  {
+                    colno: 17,
+                    filename: 'app:///Pressability.js',
+                    function: '_performTransitionSideEffects',
+                  },
+                ],
+              },
+              mechanism: {
+                type: 'generic',
+                handled: true,
               },
             },
           ],
@@ -466,16 +466,52 @@ describe('NativeLinkedErrors', () => {
         exception: {
           values: [
             {
-              type: 'Error',
-              value: 'Captured exception',
+              value: 'string cause',
             },
             {
-              value: 'string cause',
+              type: 'Error',
+              value: 'Captured exception',
             },
           ],
         },
       }),
     );
+  });
+
+  it('orders a chain of causes from the oldest to the original error', async () => {
+    const rootCause = createNewError({ message: 'Root cause', name: 'RootError', stack: 'RootError: Root cause' });
+    const middleCause = createNewError({
+      message: 'Middle cause',
+      name: 'MiddleError',
+      stack: 'MiddleError: Middle cause',
+      cause: rootCause,
+    });
+
+    const actualEvent = await executeIntegrationFor(
+      {
+        exception: {
+          values: [
+            {
+              type: 'Error',
+              value: 'Request failed',
+            },
+          ],
+        },
+      },
+      {
+        originalException: createNewError({
+          message: 'Request failed',
+          stack: 'Error: Request failed',
+          cause: middleCause,
+        }),
+      },
+    );
+
+    expect(actualEvent?.exception?.values).toEqual([
+      expect.objectContaining({ type: 'RootError', value: 'Root cause' }),
+      expect.objectContaining({ type: 'MiddleError', value: 'Middle cause' }),
+      { type: 'Error', value: 'Request failed' },
+    ]);
   });
 });
 

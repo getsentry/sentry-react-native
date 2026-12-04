@@ -59,7 +59,8 @@ function preprocessEvent(event: Event, hint: EventHint | undefined, client: Clie
     linkedErrors.push(nativeStackAndroidException);
   }
 
-  event.exception.values = [...event.exception.values, ...linkedErrors];
+  // Sentry expects chained exceptions oldest first and uses the last one as the main exception.
+  event.exception.values = [...linkedErrors.reverse(), ...event.exception.values];
 
   event.debug_meta = event.debug_meta || {};
   event.debug_meta.images = event.debug_meta.images || [];

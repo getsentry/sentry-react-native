@@ -6,6 +6,13 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
+## Unreleased
+
+### Fixes
+
+- Use the captured error, not its `cause`, as the issue title for errors with linked causes ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
+  - The SDK now sends linked errors before the captured error, as the Sentry event format requires. Issues for errors with a `cause` may regroup.
+
 ## 8.38.0
 
 ### Features
