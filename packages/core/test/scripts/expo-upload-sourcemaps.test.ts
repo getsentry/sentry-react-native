@@ -259,10 +259,10 @@ console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
         fs.mkdirSync(packageDir, { recursive: true });
         fs.copyFileSync(path.resolve(__dirname, '../../../expo-upload-sourcemaps/cli.js'), script);
         writeMockCli(path.join(packageDir, 'node_modules', '@sentry', 'cli', 'bin', 'sentry-cli'), 'sentry-cli 3.8.2');
-        const v4Cli = writeMockCli(path.join(packageDir, 'node_modules', 'sentry', 'bin.cjs'), '4.0.0');
+        writeMockCli(path.join(packageDir, 'node_modules', 'sentry', 'bin.cjs'), '4.0.0');
         fs.writeFileSync(
           path.join(packageDir, 'node_modules', 'sentry', 'index.js'),
-          `exports.getPath = () => ${JSON.stringify(v4Cli)};\n`,
+          "exports.getPath = () => require('path').join(__dirname, 'bin.cjs');\n",
         );
         createAssets(['bundle.js', 'bundle.js.map']);
       });

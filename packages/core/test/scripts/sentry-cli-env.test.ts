@@ -188,7 +188,7 @@ describe('sentry-cli-env.js', () => {
       writeMockCli(v4Cli, '4.0.0');
       fs.writeFileSync(
         path.join(packageDir, 'node_modules', 'sentry', 'index.js'),
-        `exports.getPath = () => ${JSON.stringify(v4Cli)};\n`,
+        "exports.getPath = () => require('path').join(__dirname, 'bin.cjs');\n",
       );
     });
 
