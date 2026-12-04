@@ -17,7 +17,7 @@ describe('expo-upload-sourcemaps.js', () => {
     outputDir = path.join(tempDir, 'dist');
     fs.mkdirSync(outputDir, { recursive: true });
 
-    // Create a mock sentry-cli script
+    // Create a mock Sentry CLI script
     mockSentryCliScript = path.join(tempDir, 'mock-sentry-cli');
     const mockCliContent = `#!/usr/bin/env node
 const args = process.argv.slice(2);
@@ -25,6 +25,7 @@ const output = process.env.MOCK_CLI_OUTPUT || 'Mock upload successful';
 
 // Echo the arguments to verify they're passed correctly
 console.log('Arguments received:', JSON.stringify(args));
+console.log('SENTRY_FORCE_ENV_TOKEN=' + process.env.SENTRY_FORCE_ENV_TOKEN);
 console.log(output);
 
 const exitCode = parseInt(process.env.MOCK_CLI_EXIT_CODE || '0');
@@ -94,6 +95,12 @@ process.exit(exitCode);
     }
   };
 
+  const receivedArgs = (stdout: string): string[] => {
+    const argsMatch = stdout.match(/Arguments received: (.+)/);
+    expect(argsMatch).not.toBeNull();
+    return JSON.parse(argsMatch![1]);
+  };
+
   describe('basic functionality', () => {
     it('successfully uploads normal bundles and sourcemaps', () => {
       createAssets(['bundle.js', 'bundle.js.map']);
@@ -119,19 +126,49 @@ process.exit(exitCode);
       expect(result.stdout).toContain('Uploaded bundles and sourcemaps to Sentry successfully');
     });
 
-    it('skips bundles without sourcemaps', () => {
-      createAssets(['bundle.js']); // No .map file
+    it('uploads the output directory with one sourcemap upload', () => {
+      createAssets(['bundle.js', 'bundle.js.map']);
 
       const result = runScript({
         MOCK_CLI_EXIT_CODE: '0',
       });
 
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('Sourcemap for');
-      expect(result.stdout).toContain('not found, skipping');
+      expect(receivedArgs(result.stdout)).toEqual([
+        'sourcemap',
+        'upload',
+        outputDir,
+        '--ext',
+        '.js,.hbc',
+        '--no-rewrite',
+        '--allow-empty',
+        '--no-wait',
+      ]);
     });
 
-    it('exits with error when sentry-cli fails', () => {
+    it('lets the auth token win over a stored login', () => {
+      createAssets(['bundle.js', 'bundle.js.map']);
+
+      const result = runScript({
+        MOCK_CLI_EXIT_CODE: '0',
+      });
+
+      expect(result.stdout).toContain('SENTRY_FORCE_ENV_TOKEN=1');
+    });
+
+    it('exits with error when the output directory does not exist', () => {
+      fs.rmSync(outputDir, { recursive: true, force: true });
+
+      const result = runScript({
+        MOCK_CLI_EXIT_CODE: '0',
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain('does not exist');
+      expect(result.stdout).not.toContain('Arguments received:');
+    });
+
+    it('exits with error when the Sentry CLI fails', () => {
       createAssets(['bundle.js', 'bundle.js.map']);
 
       const result = runScript({
@@ -145,99 +182,9 @@ process.exit(exitCode);
   });
 
   describe('security: command injection prevention', () => {
-    it('safely handles filenames with spaces (simulating special characters)', () => {
-      // Use spaces to simulate special character handling
-      // (semicolons, pipes can't be created on most filesystems)
-      const fileWithSpaces = 'bundle with spaces.js';
-      const mapWithSpaces = 'bundle with spaces.js.map';
-
-      createAssets([fileWithSpaces, mapWithSpaces]);
-
-      const result = runScript({
-        MOCK_CLI_EXIT_CODE: '0',
-      });
-
-      // Should complete successfully with proper argument passing
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('Arguments received:');
-      const argsMatch = result.stdout.match(/Arguments received: (.+)/);
-      if (argsMatch) {
-        const args = JSON.parse(argsMatch[1]);
-        // Verify filename with spaces is passed as single argument
-        const fileArg = args.find((arg: string) => arg.includes('bundle with spaces'));
-        expect(fileArg).toBeDefined();
-        expect(fileArg).toContain('bundle with spaces.js');
-      }
-    });
-
-    it('safely handles filenames with shell metacharacters via spawnSync', () => {
-      // spawnSync doesn't use a shell, so no special character escaping is needed
-      // Test with parentheses which are valid in filenames but special to shell
-      const fileWithParens = 'bundle(test).js';
-      const mapWithParens = 'bundle(test).js.map';
-
-      createAssets([fileWithParens, mapWithParens]);
-
-      const result = runScript({
-        MOCK_CLI_EXIT_CODE: '0',
-      });
-
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('Arguments received:');
-      // Verify parentheses are preserved
-      const argsMatch = result.stdout.match(/Arguments received: (.+)/);
-      if (argsMatch) {
-        const args = JSON.parse(argsMatch[1]);
-        const fileArg = args.find((arg: string) => arg.includes('(test)'));
-        expect(fileArg).toBeDefined();
-      }
-    });
-
-    it('demonstrates shell safety: no command interpretation possible', () => {
-      // This test verifies that spawnSync passes arguments directly
-      // without shell interpretation, making command injection impossible
-      const normalFile = 'bundle-safe.js';
-      const normalMap = 'bundle-safe.js.map';
-
-      createAssets([normalFile, normalMap]);
-
-      const result = runScript({
-        MOCK_CLI_EXIT_CODE: '0',
-      });
-
-      expect(result.exitCode).toBe(0);
-      // Verify arguments are passed as an array
-      const argsMatch = result.stdout.match(/Arguments received: (.+)/);
-      if (argsMatch) {
-        const args = JSON.parse(argsMatch[1]);
-        // First arg should be the subcommand
-        expect(args[0]).toBe('sourcemaps');
-        expect(args[1]).toBe('upload');
-        // Remaining args should be file paths
-        expect(args.length).toBeGreaterThanOrEqual(2);
-      }
-    });
-  });
-
-  describe('Hermes support', () => {
-    it('passes --debug-id-reference flag for Hermes bundles', () => {
-      // For Hermes, we need the .hbc and .hbc.map files
-      createAssets(['bundle.hbc', 'bundle.hbc.map']);
-
-      const result = runScript({
-        MOCK_CLI_EXIT_CODE: '0',
-      });
-
-      expect(result.exitCode).toBe(0);
-      // Check that the flag is in the arguments
-      const argsMatch = result.stdout.match(/Arguments received: (.+)/);
-      if (argsMatch) {
-        const args = JSON.parse(argsMatch[1]);
-        expect(args).toContain('--debug-id-reference');
-      }
-    });
-
-    it('does not pass --debug-id-reference flag for non-Hermes bundles', () => {
+    it('passes an output directory with spaces and shell metacharacters as one argument', () => {
+      outputDir = path.join(tempDir, 'dist with spaces (test)');
+      fs.mkdirSync(outputDir, { recursive: true });
       createAssets(['bundle.js', 'bundle.js.map']);
 
       const result = runScript({
@@ -245,11 +192,112 @@ process.exit(exitCode);
       });
 
       expect(result.exitCode).toBe(0);
-      const argsMatch = result.stdout.match(/Arguments received: (.+)/);
-      if (argsMatch) {
-        const args = JSON.parse(argsMatch[1]);
-        expect(args).not.toContain('--debug-id-reference');
-      }
+      expect(receivedArgs(result.stdout)[2]).toBe(outputDir);
+    });
+  });
+
+  describe('Hermes support', () => {
+    it('uploads Hermes bytecode bundles without rewriting them', () => {
+      createAssets(['bundle.hbc', 'bundle.hbc.map']);
+
+      const result = runScript({
+        MOCK_CLI_EXIT_CODE: '0',
+      });
+
+      expect(result.exitCode).toBe(0);
+      const args = receivedArgs(result.stdout);
+      expect(args[args.indexOf('--ext') + 1]).toContain('.hbc');
+      expect(args).toContain('--no-rewrite');
+    });
+  });
+
+  describe('Sentry CLI v3', () => {
+    const allReceivedArgs = (stdout: string): string[][] =>
+      [...stdout.matchAll(/Arguments received: (.+)/g)].map(match => JSON.parse(match[1]));
+
+    /** Writes a mock CLI that prints `version` for `--version` and its arguments otherwise. */
+    const writeMockCli = (file: string, version: string) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(
+        file,
+        `#!/usr/bin/env node
+if (process.argv[2] === '--version') { console.log(${JSON.stringify(version)}); process.exit(0); }
+console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
+`,
+      );
+      fs.chmodSync(file, '755');
+      return file;
+    };
+
+    it('uploads each bundle with its sourcemap with a v3 SENTRY_CLI_EXECUTABLE', () => {
+      createAssets(['bundle.js', 'bundle.js.map', 'index.hbc', 'index.hbc.map']);
+      const v3Cli = writeMockCli(path.join(tempDir, 'sentry-cli'), 'sentry-cli 3.8.2');
+
+      const result = runScript({ SENTRY_CLI_EXECUTABLE: v3Cli });
+
+      expect(result.exitCode).toBe(0);
+      expect(allReceivedArgs(result.stdout)).toEqual([
+        ['sourcemaps', 'upload', path.join(outputDir, 'bundle.js'), path.join(outputDir, 'bundle.js.map')],
+        [
+          'sourcemaps',
+          'upload',
+          '--debug-id-reference',
+          path.join(outputDir, 'index.hbc'),
+          path.join(outputDir, 'index.hbc.map'),
+        ],
+      ]);
+      expect(result.stdout).toContain('Uploaded bundles and sourcemaps to Sentry successfully');
+    });
+
+    describe('without SENTRY_CLI_EXECUTABLE', () => {
+      let script: string;
+
+      // A copy of the uploader in a package with mock `sentry` (v4) and `@sentry/cli` (v3) packages.
+      beforeEach(() => {
+        const packageDir = path.join(tempDir, 'package');
+        script = path.join(packageDir, 'cli.js');
+        fs.mkdirSync(packageDir, { recursive: true });
+        fs.copyFileSync(path.resolve(__dirname, '../../../expo-upload-sourcemaps/cli.js'), script);
+        writeMockCli(path.join(packageDir, 'node_modules', '@sentry', 'cli', 'bin', 'sentry-cli'), 'sentry-cli 3.8.2');
+        writeMockCli(path.join(packageDir, 'node_modules', 'sentry', 'bin.cjs'), '4.0.0');
+        fs.writeFileSync(
+          path.join(packageDir, 'node_modules', 'sentry', 'index.js'),
+          "exports.getPath = () => require('path').join(__dirname, 'bin.cjs');\n",
+        );
+        createAssets(['bundle.js', 'bundle.js.map']);
+      });
+
+      const runCopy = (nodeVersion: string) => {
+        const preload = path.join(tempDir, 'node-version.js');
+        fs.writeFileSync(preload, `Object.defineProperty(process.versions, 'node', { value: '${nodeVersion}' });\n`);
+        return spawnSync(process.execPath, ['-r', preload, script, outputDir], {
+          env: {
+            ...process.env,
+            SENTRY_ORG: 'test-org',
+            SENTRY_PROJECT: 'test-project',
+            SENTRY_URL: 'https://sentry.io/',
+            SENTRY_AUTH_TOKEN: 'test-token',
+            SENTRY_CLI_EXECUTABLE: undefined,
+          },
+          encoding: 'utf8',
+        });
+      };
+
+      it('uses the sentry package on Node.js 20 and later', () => {
+        const result = runCopy('20.0.0');
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)[0]?.slice(0, 2)).toEqual(['sourcemap', 'upload']);
+      });
+
+      it('falls back to the @sentry/cli package before Node.js 20', () => {
+        const result = runCopy('18.20.0');
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)).toEqual([
+          ['sourcemaps', 'upload', path.join(outputDir, 'bundle.js'), path.join(outputDir, 'bundle.js.map')],
+        ]);
+      });
     });
   });
 
@@ -572,23 +620,6 @@ process.exit(1);
 
       expect(result.status).toBe(0);
       expect(result.stdout).toContain('SENTRY_ORG resolved to cwd-org');
-    });
-  });
-
-  describe('sourcemap processing', () => {
-    it('converts debugId to debug_id in sourcemaps', () => {
-      createAssets(['bundle.js', 'bundle.js.map']);
-
-      runScript({
-        MOCK_CLI_EXIT_CODE: '0',
-      });
-
-      // Read the sourcemap file to verify it was updated
-      const sourceMapPath = path.join(outputDir, 'bundle.js.map');
-      const sourceMapContent = JSON.parse(fs.readFileSync(sourceMapPath, 'utf8'));
-
-      expect(sourceMapContent.debug_id).toBe('test-debug-id-123');
-      expect(sourceMapContent.debugId).toBe('test-debug-id-123');
     });
   });
 });

@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execSync, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -489,6 +489,18 @@ describe('sentry-xcode.sh', () => {
     expect(result.stdout).toContain('Mock React Native bundle');
   });
 
+  it('passes the React Native build script with --build-script', () => {
+    const echoScript = path.join(tempDir, 'mock-sentry-cli-echo-args.js');
+    fs.writeFileSync(echoScript, "console.log('ARGS=' + JSON.stringify(process.argv.slice(2)));");
+
+    const result = runScript({ SENTRY_CLI_EXECUTABLE: echoScript });
+
+    expect(result.exitCode).toBe(0);
+    const args: string[] = JSON.parse(/ARGS=(.+)/.exec(result.stdout)![1]);
+    expect(args.slice(0, 2)).toEqual(['react-native', 'xcode']);
+    expect(args.slice(-2)).toEqual(['--build-script', mockReactNativeScript]);
+  });
+
   describe('project path containing spaces (issue #6583)', () => {
     // Put react-native-xcode.sh in a directory whose path contains a space. The disable and Debug
     // branches re-parse REACT_NATIVE_XCODE via `/bin/sh -c`, which word-splits on the space unless
@@ -912,5 +924,164 @@ describe('sentry-xcode.sh', () => {
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain(`SOURCEMAP_FILE=${tempDir}/main.jsbundle.map`);
     });
+  });
+});
+
+describe.each([
+  ['sentry-xcode.sh', XCODE_SCRIPT, 'SENTRY_CLI_RN_XCODE_EXTRA_ARGS'],
+  ['sentry-xcode-debug-files.sh', DEBUG_FILES_SCRIPT, 'SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS'],
+])('%s Sentry CLI configuration', (_name, script, extraArgsVariable) => {
+  let tempDir: string;
+  let propertiesFile: string;
+  let mockSentryCliScript: string;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-xcode-cli-test-'));
+    propertiesFile = path.join(tempDir, 'sentry.properties');
+    fs.writeFileSync(
+      propertiesFile,
+      'defaults.url=https://sentry.example.com/\ndefaults.org=my-org\ndefaults.project=my-project\nauth.token=sntrys_secret\n',
+    );
+
+    // A mock CLI that prints its arguments and the configuration it received.
+    mockSentryCliScript = path.join(tempDir, 'mock-sentry-cli.js');
+    fs.writeFileSync(
+      mockSentryCliScript,
+      `
+      console.log('ARGS=' + JSON.stringify(process.argv.slice(2)));
+      for (const key of ['SENTRY_URL', 'SENTRY_ORG', 'SENTRY_PROJECT', 'SENTRY_AUTH_TOKEN', 'SENTRY_FORCE_ENV_TOKEN']) {
+        console.log(key + '=' + process.env[key]);
+      }
+      process.exitCode = Number(process.env.MOCK_CLI_EXIT_CODE || 0);
+      `,
+    );
+
+    const mockReactNativeScript = path.join(tempDir, 'react-native-xcode.sh');
+    fs.writeFileSync(mockReactNativeScript, '#!/bin/bash\nexit 0\n');
+    fs.chmodSync(mockReactNativeScript, '755');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  const runScript = (env: Record<string, string> = {}) => {
+    const result = spawnSync('bash', [script, path.join(tempDir, 'react-native-xcode.sh')], {
+      env: {
+        ...process.env,
+        NODE_BINARY: process.execPath,
+        SENTRY_CLI_EXECUTABLE: mockSentryCliScript,
+        SENTRY_PROPERTIES: propertiesFile,
+        CONFIGURATION: 'Release',
+        PROJECT_DIR: tempDir,
+        DERIVED_FILE_DIR: tempDir,
+        DWARF_DSYM_FOLDER_PATH: tempDir,
+        SENTRY_DSYM_WAIT_ENABLED: 'false',
+        SENTRY_COLLECT_MODULES: path.join(tempDir, 'no-collect-modules.sh'),
+        SENTRY_AUTH_TOKEN: undefined,
+        SENTRY_ORG: undefined,
+        SENTRY_PROJECT: undefined,
+        SENTRY_URL: undefined,
+        SENTRY_FORCE_ENV_TOKEN: undefined,
+        SENTRY_CLI_EXTRA_ARGS: undefined,
+        [extraArgsVariable]: undefined,
+        ...env,
+      },
+      encoding: 'utf8',
+    });
+    const args: string[] = JSON.parse(/ARGS=(.+)/.exec(result.stdout)?.[1] ?? '[]');
+    return { stdout: result.stdout, stderr: result.stderr, exitCode: result.status, args };
+  };
+
+  it('passes the sentry.properties values to the CLI as environment variables', () => {
+    const result = runScript();
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('SENTRY_URL=https://sentry.example.com/');
+    expect(result.stdout).toContain('SENTRY_ORG=my-org');
+    expect(result.stdout).toContain('SENTRY_PROJECT=my-project');
+    expect(result.stdout).toContain('SENTRY_AUTH_TOKEN=sntrys_secret');
+    expect(result.stdout).toContain('SENTRY_FORCE_ENV_TOKEN=1');
+  });
+
+  it('does not print the auth token in the command trace', () => {
+    const result = runScript();
+
+    expect(result.stderr).toContain('set +x');
+    expect(result.stderr).not.toContain('sntrys_secret');
+  });
+
+  it('keeps the environment over sentry.properties', () => {
+    const result = runScript({ SENTRY_ORG: 'env-org' });
+
+    expect(result.stdout).toContain('SENTRY_ORG=env-org');
+  });
+
+  it('does not wait for Sentry to process the upload', () => {
+    const result = runScript();
+
+    expect(result.args).toContain('--no-wait');
+  });
+
+  it('waits for Sentry to process the upload when the extra args ask for it', () => {
+    const result = runScript({ [extraArgsVariable]: '--wait=600' });
+
+    expect(result.args).toContain('--wait=600');
+    expect(result.args).not.toContain('--no-wait');
+  });
+
+  it('translates Sentry CLI v3 flags in the extra args', () => {
+    const result = runScript({
+      SENTRY_CLI_EXTRA_ARGS: '--force-foreground --auth-token flag-token',
+      [extraArgsVariable]: '--wait-for 600',
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.args).toContain('--wait=600');
+    expect(result.args).not.toContain('--force-foreground');
+    expect(result.args).not.toContain('--no-wait');
+    expect(result.stdout).toContain('SENTRY_AUTH_TOKEN=flag-token');
+    expect(result.stderr).toContain('warning: sentry-cli - --force-foreground');
+    expect(result.stderr).not.toContain('flag-token');
+  });
+
+  it('keeps the shell variables of the extra args it translates', () => {
+    const result = runScript({
+      MY_RELEASE: 'my-release',
+      [extraArgsVariable]: '--force-foreground --release "$MY_RELEASE"',
+    });
+
+    expect(result.args).toContain('my-release');
+    expect(result.args).not.toContain('$MY_RELEASE');
+  });
+
+  it('continues the build after a failed upload with --allow-failure', () => {
+    const result = runScript({
+      MOCK_CLI_EXIT_CODE: '1',
+      SENTRY_ALLOW_FAILURE: undefined,
+      SENTRY_CLI_EXTRA_ARGS: '--allow-failure',
+    });
+
+    expect(result.stdout).toContain('continuing build because SENTRY_ALLOW_FAILURE=true');
+    expect(result.args).not.toContain('--allow-failure');
+  });
+
+  it('passes the Sentry CLI v3 arguments to a v3 SENTRY_CLI_EXECUTABLE', () => {
+    const v3Cli = path.join(tempDir, 'mock-sentry-cli-v3.js');
+    fs.writeFileSync(
+      v3Cli,
+      `if (process.argv[2] === '--version') { console.log('sentry-cli 3.8.2'); process.exit(0); }
+      ${fs.readFileSync(mockSentryCliScript, 'utf8')}`,
+    );
+
+    const result = runScript({ SENTRY_CLI_EXECUTABLE: v3Cli, SENTRY_CLI_EXTRA_ARGS: '--force-foreground' });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.args).toContain('--force-foreground');
+    expect(result.args).not.toContain('--no-wait');
+    expect(result.args).not.toContain('--build-script');
+    // The v3 CLI reads sentry.properties itself.
+    expect(result.stdout).toContain('SENTRY_AUTH_TOKEN=undefined');
+    expect(result.stderr).not.toContain('warning: sentry-cli');
   });
 });
