@@ -9,8 +9,9 @@ run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metr
 # with it, rebuilding packages/core before each side so each APK bundles its own
 # JavaScript, and runs the `flow` from the ref branch on each. It holds no
 # secrets. Its step logic is in .github/verify-pr-spike/spike.py, from the main
-# checkout. It hands the fetch job only the ids of each side's error events,
-# read from the sample's `'Event beforeSend:', '<id>'` device log lines.
+# checkout. It hands the fetch job only the ids of each side's error events and
+# transactions, read from the sample's `'Event beforeSend:', '<id>'` and
+# `'Transaction beforeSend:', '<id>'` device log lines. A side with neither fails.
 #
 # The fetch job checks out nothing and runs no repository code: its logic is
 # inline below. It is the only job that gets SENTRY_AUTH_TOKEN. It checks each
@@ -18,9 +19,10 @@ run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metr
 # itself from github.run_id, and refuses any event whose verify.run_id differs.
 #
 # Fetch-only mode: with `fetch_run_id` set, the build job is skipped and the
-# fetch job reads the events given in `fetch_without_ids` and `fetch_with_ids`,
-# expecting the run ids of that earlier run. `ref`, `pr`, `base_sha` and `flow`
-# are not needed then.
+# fetch job reads the error events given in `fetch_without_ids` and
+# `fetch_with_ids` and the transactions given in `fetch_without_transaction_ids`
+# and `fetch_with_transaction_ids`, expecting the run ids of that earlier run.
+# `ref`, `pr`, `base_sha` and `flow` are not needed then.
 #
 # Probe mode: with `probe_metric` set, the build job is skipped and the fetch
 # job makes one request for that metric's rows of the last 24 hours, to find
@@ -66,6 +68,14 @@ on:
         description: Fetch-only mode. Comma-separated ids (32 hex characters) of the "with" side's events, at most 5
         required: false
         type: string
+      fetch_without_transaction_ids:
+        description: Fetch-only mode. Comma-separated ids (32 hex characters) of the "without" side's transactions, at most 10
+        required: false
+        type: string
+      fetch_with_transaction_ids:
+        description: Fetch-only mode. Comma-separated ids (32 hex characters) of the "with" side's transactions, at most 10
+        required: false
+        type: string
       probe_metric:
         description: Probe mode. A metric name, such as react_native.long_task.duration; skips the build job
         required: false
@@ -95,6 +105,8 @@ jobs:
     outputs:
       without_event_ids: ${{ steps.event_ids.outputs.without_event_ids }}
       with_event_ids: ${{ steps.event_ids.outputs.with_event_ids }}
+      without_transaction_ids: ${{ steps.event_ids.outputs.without_transaction_ids }}
+      with_transaction_ids: ${{ steps.event_ids.outputs.with_transaction_ids }}
     env:
       # The script and the local action come from main, the code under test from ref.
       SPIKE: ${{ github.workspace }}/main/.github/verify-pr-spike/spike.py
@@ -287,7 +299,7 @@ jobs:
           retention-days: 14
 
   fetch:
-    name: Fetch the error events from Sentry
+    name: Fetch the events from Sentry
     needs: build
     # In fetch-only and probe mode the build job is skipped; otherwise it must pass.
     if: ${{ !cancelled() && (inputs.fetch_run_id != '' || inputs.probe_metric != '' || needs.build.result == 'success') }}
@@ -297,29 +309,35 @@ jobs:
       contents: read
     steps:
       # No checkout: everything this job runs is in this file.
-      - name: Find and fetch each side's error events
+      - name: Find and fetch each side's error events and transactions
         shell: python
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           WORKFLOW_RUN_ID: ${{ github.run_id }}
           BUILD_WITHOUT_IDS: ${{ needs.build.outputs.without_event_ids }}
           BUILD_WITH_IDS: ${{ needs.build.outputs.with_event_ids }}
+          BUILD_WITHOUT_TRANSACTION_IDS: ${{ needs.build.outputs.without_transaction_ids }}
+          BUILD_WITH_TRANSACTION_IDS: ${{ needs.build.outputs.with_transaction_ids }}
           # Fetch-only mode. Checked below before any request.
           FETCH_RUN_ID: ${{ inputs.fetch_run_id }}
           FETCH_WITHOUT_IDS: ${{ inputs.fetch_without_ids }}
           FETCH_WITH_IDS: ${{ inputs.fetch_with_ids }}
+          FETCH_WITHOUT_TRANSACTION_IDS: ${{ inputs.fetch_without_transaction_ids }}
+          FETCH_WITH_TRANSACTION_IDS: ${{ inputs.fetch_with_transaction_ids }}
           # Probe mode. Checked below before the request.
           PROBE_METRIC: ${{ inputs.probe_metric }}
           FETCH_OUT: ${{ runner.temp }}/verify-pr-spike-events
         run: |
-          """Reads each side's error events by id and keeps only the fields the check needs.
+          """Reads each side's error events and transactions by id and keeps only the fields the check needs.
 
           Same auth as dev-packages/e2e-tests/maestro/utils/sentryApi.js. Takes each side's
-          event ids from the build job, or from the inputs in fetch-only mode, and checks
-          them before any request. Reads each event from two endpoints: /json/ (the raw
-          event, which drops null-valued tags) and the event detail endpoint (which keeps
-          them). Prints only URLs, status codes and the small files it writes: never the
-          token, the request headers or a response body.
+          error and transaction ids from the build job, or from the inputs in fetch-only
+          mode, and checks them before any request. Reads each event from two endpoints:
+          /json/ (the raw event, which drops null-valued tags) and the event detail endpoint
+          (which keeps them). Writes a side's error events under "events" and, when it has
+          transaction ids, its transactions under "transactions". Prints only URLs, status
+          codes and the files it writes: never the token, the request headers or a response
+          body.
           """
 
           import json
@@ -344,8 +362,17 @@ jobs:
           DEADLINE_SECONDS = 180
           RETRY_SECONDS = 5
           REQUEST_TIMEOUT_SECONDS = 30
-          # Event ids accepted per side.
+          # Error event ids accepted per side.
           MAX_EVENTS = 5
+          # Transaction ids accepted per side; spike.py's MAX_TRANSACTIONS.
+          MAX_TRANSACTIONS = 10
+          # Each span's fields under comparison, as Sentry stored them.
+          SPAN_FIELDS = (
+              "op", "description", "status", "data",
+              "start_timestamp", "timestamp", "span_id", "parent_span_id",
+          )
+          # The transaction's own span, from contexts.trace.
+          TRACE_FIELDS = ("op", "status", "span_id", "data")
           # Statuses no retry can change. A 404 is retried: the event may not be stored yet.
           FINAL_STATUSES = (400, 401, 403)
           # The token may be refused on the detail endpoint; /json/ has accepted it so far.
@@ -483,28 +510,17 @@ jobs:
                   raise RuntimeError(f"{event_id}: refused, verify.run_id from {endpoint} is not {run_id}")
 
 
-          def summarize(event_id, run_id, raw, detail_status, detail):
-              """The fields under comparison, after checking both responses are this run's."""
+          def checked_raw_tags(event_id, run_id, raw):
+              """/json/ tags, after checking the response is this event's and this run's."""
               if raw.get("event_id") != event_id:
                   raise RuntimeError(f"{event_id}: the {JSON_ENDPOINT} response is for another event")
               tags = raw_tags(raw)
               check_run_id(tags, event_id, run_id, JSON_ENDPOINT)
-              exceptions = (raw.get("exception") or {}).get("values") or []
-              summary = {
-                  "event_id": event_id,
-                  "detail_status": detail_status,
-                  "platform": raw.get("platform"),
-                  # Sentry lists chained exceptions innermost first; the last is the
-                  # one the issue is titled after.
-                  "exception_type": exceptions[-1].get("type") if exceptions else None,
-                  "exceptions": exception_frames(exceptions),
-              }
-              source = {
-                  "event_id": JSON_ENDPOINT,
-                  "platform": JSON_ENDPOINT,
-                  "exception_type": JSON_ENDPOINT,
-                  "exceptions": JSON_ENDPOINT,
-              }
+              return tags
+
+
+          def add_tags_and_errors(summary, source, event_id, run_id, tags, raw, detail):
+              """The kept tags and processing errors: from the detail endpoint, else /json/."""
               if detail is not None:
                   if detail.get("eventID") != event_id:
                       raise RuntimeError(f"{event_id}: the {DETAIL_ENDPOINT} response is for another event")
@@ -525,30 +541,86 @@ jobs:
               return summary
 
 
-          def read_event(event_id, run_id, token):
+          def summarize(event_id, run_id, raw, detail_status, detail):
+              """An error event's fields under comparison, after checking both responses are this run's."""
+              tags = checked_raw_tags(event_id, run_id, raw)
+              exceptions = (raw.get("exception") or {}).get("values") or []
+              summary = {
+                  "event_id": event_id,
+                  "detail_status": detail_status,
+                  "platform": raw.get("platform"),
+                  # Sentry lists chained exceptions innermost first; the last is the
+                  # one the issue is titled after.
+                  "exception_type": exceptions[-1].get("type") if exceptions else None,
+                  "exceptions": exception_frames(exceptions),
+              }
+              source = {
+                  "event_id": JSON_ENDPOINT,
+                  "platform": JSON_ENDPOINT,
+                  "exception_type": JSON_ENDPOINT,
+                  "exceptions": JSON_ENDPOINT,
+              }
+              return add_tags_and_errors(summary, source, event_id, run_id, tags, raw, detail)
+
+
+          def summarize_transaction(event_id, run_id, raw, detail_status, detail):
+              """A transaction's fields under comparison, after checking both responses are this run's.
+
+              The name, its own span from contexts.trace, and every child span, all from /json/
+              as Sentry stored them, in stored order.
+              """
+              tags = checked_raw_tags(event_id, run_id, raw)
+              if raw.get("type") != "transaction":
+                  raise RuntimeError(f"{event_id}: refused, the {JSON_ENDPOINT} response is not a transaction")
+              trace = (raw.get("contexts") or {}).get("trace") or {}
+              summary = {
+                  "event_id": event_id,
+                  "detail_status": detail_status,
+                  "transaction": raw.get("transaction"),
+                  "trace": {field: trace.get(field) for field in TRACE_FIELDS},
+                  "spans": [{field: span.get(field) for field in SPAN_FIELDS} for span in raw.get("spans") or []],
+              }
+              source = {
+                  "event_id": JSON_ENDPOINT,
+                  "transaction": JSON_ENDPOINT,
+                  "trace": JSON_ENDPOINT,
+                  "spans": JSON_ENDPOINT,
+              }
+              return add_tags_and_errors(summary, source, event_id, run_id, tags, raw, detail)
+
+
+          def read_event(event_id, run_id, token, summarize_event):
               url = PROJECT_URL + JSON_ENDPOINT.replace("<id>", event_id)
               _, raw = fetch(url, token)
               url = PROJECT_URL + DETAIL_ENDPOINT.replace("<id>", event_id)
               detail_status, detail = fetch(url, token, REFUSALS)
               if detail is None:
                   print(f"{url}: HTTP {detail_status}, falling back to {JSON_ENDPOINT}", flush=True)
-              return summarize(event_id, run_id, raw, detail_status, detail)
+              return summarize_event(event_id, run_id, raw, detail_status, detail)
 
 
-          def event_ids(side, value):
-              """A side's event ids from a comma-separated list. Never prints the value."""
+          def event_ids(side, kind, value, limit):
+              """A side's ids of one kind from a comma-separated list, maybe none. Never prints the value."""
               ids = [event_id.strip() for event_id in value.split(",")] if value else []
-              if not ids:
-                  raise ValueError(f"{side}: no event ids")
-              if len(ids) > MAX_EVENTS:
-                  raise ValueError(f"{side}: {len(ids)} event ids, at most {MAX_EVENTS}")
+              if len(ids) > limit:
+                  raise ValueError(f"{side}: {len(ids)} {kind} ids, at most {limit}")
               if not all(EVENT_ID.fullmatch(event_id) for event_id in ids):
-                  raise ValueError(f"{side}: an event id is not 32 lowercase hex characters")
+                  raise ValueError(f"{side}: a {kind} id is not 32 lowercase hex characters")
               return ids
 
 
+          def side_ids(side, source):
+              """A side's error and transaction ids. A side needs at least one of either."""
+              prefix = f"{source}_{side.upper()}"
+              errors = event_ids(side, "event", os.environ[f"{prefix}_IDS"], MAX_EVENTS)
+              transactions = event_ids(side, "transaction", os.environ[f"{prefix}_TRANSACTION_IDS"], MAX_TRANSACTIONS)
+              if not errors and not transactions:
+                  raise ValueError(f"{side}: no event ids and no transaction ids")
+              return errors, transactions
+
+
           def sides():
-              """Each side's expected run id and event ids, checked before any request."""
+              """Each side's expected run id, error ids and transaction ids, checked before any request."""
               fetch_run_id = os.environ["FETCH_RUN_ID"]
               if fetch_run_id:
                   if not DIGITS.fullmatch(fetch_run_id):
@@ -557,8 +629,8 @@ jobs:
               else:
                   run, source = os.environ["WORKFLOW_RUN_ID"], "BUILD"
               return {
-                  # Built in this job; only the event ids come from the build job or the inputs.
-                  side: (f"gh{run}-{side}", event_ids(side, os.environ[f"{source}_{side.upper()}_IDS"]))
+                  # Built in this job; only the ids come from the build job or the inputs.
+                  side: (f"gh{run}-{side}", *side_ids(side, source))
                   for side in SIDES
               }
 
@@ -620,14 +692,20 @@ jobs:
                   sys.exit("SENTRY_AUTH_TOKEN is empty")
               OUT.mkdir(parents=True, exist_ok=True)
               failures = []
-              for side, (run_id, ids) in checked.items():
+              for side, (run_id, ids, transaction_ids) in checked.items():
                   try:
-                      events = [read_event(event_id, run_id, token) for event_id in ids]
+                      events = [read_event(event_id, run_id, token, summarize) for event_id in ids]
+                      transactions = [
+                          read_event(event_id, run_id, token, summarize_transaction) for event_id in transaction_ids
+                      ]
                   except (RuntimeError, ValueError, AttributeError, TypeError) as error:
                       # None of these messages carries a response body.
                       failures.append(f"{side}: {type(error).__name__}: {error}")
                       continue
                   result = {"run_id": run_id, "events": events}
+                  # Only with transaction ids, so an error-only side's file stays as it was.
+                  if transaction_ids:
+                      result["transactions"] = transactions
                   text = json.dumps(result, indent=2) + "\n"
                   (OUT / f"{side}.json").write_text(text)
                   print(f"{side}.json:\n{text}", flush=True)

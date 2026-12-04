@@ -6,9 +6,9 @@ Builds the sample without the PR (its `packages/core` diff from $BASE_SHA
 reverse-applied) and with it, rebuilding `packages/core` in between so each APK
 bundles its own JavaScript, then runs the flow in $VERIFY_FLOW on each build
 with the run ids the workflow passes in. Records timings, disk usage and bundle
-checks. After each flow it reads the ids of the error events the app sent from
-the device log; the `outputs` step hands them to the fetch job, one
-comma-separated list per side.
+checks. After each flow it reads the ids of the error events and of the
+transactions the app sent from the device log; the `outputs` step hands them to
+the fetch job, one comma-separated list per side and kind.
 
 Each subcommand is one workflow step. Results go to $RUNNER_TEMP/verify-pr-spike,
 which the workflow uploads.
@@ -65,6 +65,12 @@ SEND_WAIT_SECONDS = 30
 # The sample's beforeSend log line (samples/react-native/src/App.tsx), one per
 # error event the JavaScript SDK sends.
 BEFORE_SEND_EVENT_ID = re.compile(r"'Event beforeSend:', '([0-9a-f]{32})'")
+# The sample's beforeSendTransaction log line, one per transaction the
+# JavaScript SDK sends.
+BEFORE_SEND_TRANSACTION_ID = re.compile(r"'Transaction beforeSend:', '([0-9a-f]{32})'")
+# Transaction ids passed to the fetch job per side, the first ones sent; the
+# fetch job's MAX_TRANSACTIONS. results.json keeps them all.
+MAX_TRANSACTIONS = 10
 
 
 def load():
@@ -234,9 +240,9 @@ def adb(*args, **kwargs):
     return run(["adb", *args], **kwargs)
 
 
-def before_send_event_ids(logcat):
-    """Event ids from the beforeSend log lines, in order, without duplicates."""
-    return list(dict.fromkeys(BEFORE_SEND_EVENT_ID.findall(logcat)))
+def logged_ids(pattern, logcat):
+    """Event ids from one kind of beforeSend log line, in order, without duplicates."""
+    return list(dict.fromkeys(pattern.findall(logcat)))
 
 
 def run_side(side, results):
@@ -282,7 +288,8 @@ def run_side(side, results):
     (run_dir / f"{run_id}.logcat").write_text(logcat, encoding="utf-8")
     record["logcat_run_id_lines"] = logcat.count(run_id)
     record["logcat_envelopes_sent"] = logcat.count("Envelope sent successfully")
-    record["event_ids"] = before_send_event_ids(logcat)
+    record["event_ids"] = logged_ids(BEFORE_SEND_EVENT_ID, logcat)
+    record["transaction_ids"] = logged_ids(BEFORE_SEND_TRANSACTION_ID, logcat)
     with (run_dir / "screencap.png").open("wb") as png:
         adb("exec-out", "screencap", "-p", stdout=png)
     # An all-black screenshot compresses to a few KB; a real one is much larger.
@@ -300,19 +307,30 @@ def cmd_run(_args):
     for side in SIDES:
         if run_side(side, results) != 0:
             failures.append(f"the Maestro flow failed for {side}")
-        if not results["runs"][side]["event_ids"]:
-            failures.append(f"no 'Event beforeSend:' event id in the device log for {side}")
+        # Evidence is an error event or a transaction; a side with neither fails.
+        record = results["runs"][side]
+        if not record["event_ids"] and not record["transaction_ids"]:
+            failures.append(
+                f"no 'Event beforeSend:' or 'Transaction beforeSend:' event id in the device log for {side}"
+            )
         save(results)
     if failures:
         sys.exit("; ".join(failures))
 
 
 def cmd_outputs(_args):
-    """Writes each side's event ids as a job output, a comma-separated list."""
+    """Writes each side's error and transaction ids as job outputs, comma-separated lists."""
     runs = load()["runs"]
     with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
         for side in SIDES:
+            transaction_ids = runs[side]["transaction_ids"]
+            if len(transaction_ids) > MAX_TRANSACTIONS:
+                print(
+                    f"{side}: {len(transaction_ids)} transaction ids, passing the first "
+                    f"{MAX_TRANSACTIONS}; results.json has them all"
+                )
             fh.write(f"{side}_event_ids={','.join(runs[side]['event_ids'])}\n")
+            fh.write(f"{side}_transaction_ids={','.join(transaction_ids[:MAX_TRANSACTIONS])}\n")
 
 
 def cmd_summary(_args):
