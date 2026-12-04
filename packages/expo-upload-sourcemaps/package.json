@@ -30,7 +30,7 @@
     "@sentry/cli": "3.8.2"
   },
   "optionalDependencies": {
-    "sentry": "^4.0.0"
+    "sentry": "^4.0.1"
   },
   "peerDependencies": {
     "@expo/env": "*",

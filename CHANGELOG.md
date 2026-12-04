@@ -21,9 +21,9 @@
 
 ### Dependencies
 
-- Bump CLI from v3.8.2 to v4.0.0 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+- Bump CLI from v3.8.2 to v4.0.1 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7180](https://github.com/getsentry/sentry-react-native/pull/7180))
   - [changelog](https://github.com/getsentry/toolkit/releases/tag/cli%404.0.0)
-  - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.0.0)
+  - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.0.1)
 
 ## 8.38.0
 
