@@ -439,17 +439,17 @@ describe('Debug Symbolicator Integration', () => {
           exception: {
             values: [
               {
-                type: 'Error',
-                value: 'Error: test',
-                stacktrace: {
-                  frames: mockSentryParsedFrames,
-                },
-              },
-              {
                 type: 'Error2',
                 value: 'Error2: test',
                 stacktrace: {
                   frames: customMockSentryParsedFrames(2, 2),
+                },
+              },
+              {
+                type: 'Error',
+                value: 'Error: test',
+                stacktrace: {
+                  frames: mockSentryParsedFrames,
                 },
               },
             ],
@@ -469,28 +469,6 @@ describe('Debug Symbolicator Integration', () => {
         exception: {
           values: [
             {
-              type: 'Error',
-              value: 'Error: test',
-              stacktrace: {
-                frames: [
-                  {
-                    function: 'bar',
-                    filename: '/User/project/node_modules/bar/bar.js',
-                    lineno: 2,
-                    colno: 2,
-                    in_app: false,
-                  },
-                  {
-                    function: 'foo',
-                    filename: '/User/project/foo.js',
-                    lineno: 1,
-                    colno: 1,
-                    in_app: true,
-                  },
-                ],
-              },
-            },
-            {
               type: 'Error2',
               value: 'Error2: test',
               stacktrace: {
@@ -507,6 +485,28 @@ describe('Debug Symbolicator Integration', () => {
                     filename: '/User/project/foo2.js',
                     lineno: 3,
                     colno: 3,
+                    in_app: true,
+                  },
+                ],
+              },
+            },
+            {
+              type: 'Error',
+              value: 'Error: test',
+              stacktrace: {
+                frames: [
+                  {
+                    function: 'bar',
+                    filename: '/User/project/node_modules/bar/bar.js',
+                    lineno: 2,
+                    colno: 2,
+                    in_app: false,
+                  },
+                  {
+                    function: 'foo',
+                    filename: '/User/project/foo.js',
+                    lineno: 1,
+                    colno: 1,
                     in_app: true,
                   },
                 ],
@@ -566,17 +566,10 @@ describe('Debug Symbolicator Integration', () => {
           exception: {
             values: [
               {
-                type: 'Error1',
-                value: 'Error1: test',
+                type: 'Error4',
+                value: 'Error4: test',
                 stacktrace: {
-                  frames: customMockSentryParsedFrames(1, 1),
-                },
-              },
-              {
-                type: 'Error2',
-                value: 'Error2: test',
-                stacktrace: {
-                  frames: customMockSentryParsedFrames(2, 2),
+                  frames: customMockSentryParsedFrames(4, 4),
                 },
               },
               {
@@ -587,10 +580,17 @@ describe('Debug Symbolicator Integration', () => {
                 },
               },
               {
-                type: 'Error4',
-                value: 'Error4: test',
+                type: 'Error2',
+                value: 'Error2: test',
                 stacktrace: {
-                  frames: customMockSentryParsedFrames(4, 4),
+                  frames: customMockSentryParsedFrames(2, 2),
+                },
+              },
+              {
+                type: 'Error1',
+                value: 'Error1: test',
+                stacktrace: {
+                  frames: customMockSentryParsedFrames(1, 1),
                 },
               },
             ],
@@ -616,44 +616,22 @@ describe('Debug Symbolicator Integration', () => {
         exception: {
           values: [
             {
-              type: 'Error1',
-              value: 'Error1: test',
+              type: 'Error4',
+              value: 'Error4: test',
               stacktrace: {
                 frames: [
                   {
-                    function: 'bar2',
-                    filename: '/User/project/node_modules/bar/bar2.js',
-                    lineno: 2,
-                    colno: 2,
+                    function: 'bar8',
+                    filename: '/User/project/node_modules/bar/bar8.js',
+                    lineno: 8,
+                    colno: 8,
                     in_app: false,
                   },
                   {
-                    function: 'foo1',
-                    filename: '/User/project/foo1.js',
-                    lineno: 1,
-                    colno: 1,
-                    in_app: true,
-                  },
-                ],
-              },
-            },
-            {
-              type: 'Error2',
-              value: 'Error2: test',
-              stacktrace: {
-                frames: [
-                  {
-                    function: 'bar4',
-                    filename: '/User/project/node_modules/bar/bar4.js',
-                    lineno: 4,
-                    colno: 4,
-                    in_app: false,
-                  },
-                  {
-                    function: 'foo3',
-                    filename: '/User/project/foo3.js',
-                    lineno: 3,
-                    colno: 3,
+                    function: 'foo7',
+                    filename: '/User/project/foo7.js',
+                    lineno: 7,
+                    colno: 7,
                     in_app: true,
                   },
                 ],
@@ -682,22 +660,44 @@ describe('Debug Symbolicator Integration', () => {
               },
             },
             {
-              type: 'Error4',
-              value: 'Error4: test',
+              type: 'Error2',
+              value: 'Error2: test',
               stacktrace: {
                 frames: [
                   {
-                    function: 'bar8',
-                    filename: '/User/project/node_modules/bar/bar8.js',
-                    lineno: 8,
-                    colno: 8,
+                    function: 'bar4',
+                    filename: '/User/project/node_modules/bar/bar4.js',
+                    lineno: 4,
+                    colno: 4,
                     in_app: false,
                   },
                   {
-                    function: 'foo7',
-                    filename: '/User/project/foo7.js',
-                    lineno: 7,
-                    colno: 7,
+                    function: 'foo3',
+                    filename: '/User/project/foo3.js',
+                    lineno: 3,
+                    colno: 3,
+                    in_app: true,
+                  },
+                ],
+              },
+            },
+            {
+              type: 'Error1',
+              value: 'Error1: test',
+              stacktrace: {
+                frames: [
+                  {
+                    function: 'bar2',
+                    filename: '/User/project/node_modules/bar/bar2.js',
+                    lineno: 2,
+                    colno: 2,
+                    in_app: false,
+                  },
+                  {
+                    function: 'foo1',
+                    filename: '/User/project/foo1.js',
+                    lineno: 1,
+                    colno: 1,
                     in_app: true,
                   },
                 ],
@@ -817,17 +817,17 @@ describe('Debug Symbolicator Integration', () => {
           exception: {
             values: [
               {
-                type: 'Error1',
-                value: 'Error1: test',
-                stacktrace: {
-                  frames: customMockSentryParsedFrames(1, 1),
-                },
-              },
-              {
                 type: 'Error2',
                 value: 'Error2: test',
                 stacktrace: {
                   frames: customMockSentryParsedFrames(2, 2),
+                },
+              },
+              {
+                type: 'Error1',
+                value: 'Error1: test',
+                stacktrace: {
+                  frames: customMockSentryParsedFrames(1, 1),
                 },
               },
             ],
@@ -853,28 +853,6 @@ describe('Debug Symbolicator Integration', () => {
         exception: {
           values: [
             {
-              type: 'Error1',
-              value: 'Error1: test',
-              stacktrace: {
-                frames: [
-                  {
-                    function: 'bar2',
-                    filename: '/User/project/node_modules/bar/bar2.js',
-                    lineno: 2,
-                    colno: 2,
-                    in_app: false,
-                  },
-                  {
-                    function: 'foo1',
-                    filename: '/User/project/foo1.js',
-                    lineno: 1,
-                    colno: 1,
-                    in_app: true,
-                  },
-                ],
-              },
-            },
-            {
               type: 'Error2',
               value: 'Error2: test',
               stacktrace: {
@@ -891,6 +869,28 @@ describe('Debug Symbolicator Integration', () => {
                     filename: '/User/project/foo3.js',
                     lineno: 3,
                     colno: 3,
+                    in_app: true,
+                  },
+                ],
+              },
+            },
+            {
+              type: 'Error1',
+              value: 'Error1: test',
+              stacktrace: {
+                frames: [
+                  {
+                    function: 'bar2',
+                    filename: '/User/project/node_modules/bar/bar2.js',
+                    lineno: 2,
+                    colno: 2,
+                    in_app: false,
+                  },
+                  {
+                    function: 'foo1',
+                    filename: '/User/project/foo1.js',
+                    lineno: 1,
+                    colno: 1,
                     in_app: true,
                   },
                 ],
