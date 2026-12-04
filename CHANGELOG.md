@@ -30,6 +30,9 @@
 - Bump CLI from v3.8.2 to v4.0.1 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7180](https://github.com/getsentry/sentry-react-native/pull/7180))
   - [changelog](https://github.com/getsentry/toolkit/releases/tag/cli%404.0.0)
   - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.0.1)
+- Bump JavaScript SDK from v10.78.0 to v11.23.0 ([#6773](https://github.com/getsentry/sentry-react-native/pull/6773))
+  - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#11230)
+  - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.0...11.23.0)
 
 ## 8.38.0
 
