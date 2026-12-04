@@ -16,14 +16,13 @@ import type { ReactNativeClient } from '../client';
 import type { ProfilingLifecycle, ProfilingOptions, ReactNativeClientOptions } from '../options';
 import type * as Hermes from './hermes';
 
+import { SPAN_THREAD_ID } from '../tracing/span';
 import { isHermesEnabled } from '../utils/environment';
 import { NATIVE } from '../wrapper';
 import { createHermesProfileChunk, HERMES_CHUNK_THREAD_ID } from './hermesProfileChunk';
 
 // `Sentry.profiler` from `@sentry/core` looks the integration up by this name.
 export const UI_PROFILING_INTEGRATION_NAME = 'ProfilingIntegration';
-
-const SPAN_THREAD_ID = 'thread.id';
 
 /**
  * The native SDKs ignore a start call that comes before a requested stop takes effect at the end
