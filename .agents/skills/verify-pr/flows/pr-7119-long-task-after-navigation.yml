@@ -1,0 +1,13 @@
+# Scenario for the #7119 verification: a 300 ms JS long task on the Performance
+# tab after navigating there from the first screen (Errors), so the long task
+# metric's route attribute differs from the first screen's.
+appId: io.sentry.reactnative.sample
+---
+- runFlow: steps/launch.yml
+- tapOn:
+    id: 'performance-tab-icon'
+- runFlow:
+    file: steps/open-errors-screen-button.yml
+    env:
+      BUTTON: 'Block JS thread (300 ms)'
+- takeScreenshot: long-task-after-navigation
