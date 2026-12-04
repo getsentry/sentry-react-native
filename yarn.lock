@@ -7972,7 +7972,7 @@ __metadata:
     "@sentry/expo-upload-sourcemaps": "workspace:*"
     "@sentry/react": "npm:10.78.0"
     "@sentry/typescript": "npm:10.78.0"
-    "@sentry/wizard": "npm:9.1.0"
+    "@sentry/wizard": "npm:9.2.0"
     "@testing-library/react-native": "npm:^13.2.2"
     "@types/jest": "npm:^29.5.13"
     "@types/node": "npm:^20.9.3"
@@ -8114,9 +8114,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/wizard@npm:9.1.0":
-  version: 9.1.0
-  resolution: "@sentry/wizard@npm:9.1.0"
+"@sentry/wizard@npm:9.2.0":
+  version: 9.2.0
+  resolution: "@sentry/wizard@npm:9.2.0"
   dependencies:
     "@clack/prompts": "npm:0.7.0"
     "@sentry/node": "npm:^10.69.0"
@@ -8135,7 +8135,7 @@ __metadata:
     yargs: "npm:^16.2.0"
   bin:
     sentry-wizard: dist/bin.js
-  checksum: 10c0/5249da2be47643005cc61c12133b9e2505181af8d213efc172ad615ef43d901e116519248b3a8c9213164b3675eacdb6522f0035316185ca2d875a7c63d04c29
+  checksum: 10c0/bf766e6425dd541c379c37495858db1df94b45bd11150b053ffa2d93b7f4574325233254e55017260766fc5bae7f8c26e0f20e2619031219edd87477bbb56be8
   languageName: node
   linkType: hard
 
