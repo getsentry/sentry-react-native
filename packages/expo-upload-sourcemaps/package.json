@@ -27,6 +27,9 @@
     "README.md"
   ],
   "dependencies": {
+    "@sentry/cli": "3.8.2"
+  },
+  "optionalDependencies": {
     "sentry": "^4.0.0"
   },
   "peerDependencies": {
@@ -42,7 +45,7 @@
     }
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=18"
   },
   "publishConfig": {
     "access": "public"

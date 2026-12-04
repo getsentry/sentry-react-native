@@ -1028,4 +1028,38 @@ describe.each([
     expect(result.args).toContain('--wait=600');
     expect(result.args).not.toContain('--no-wait');
   });
+
+  it('translates Sentry CLI v3 flags in the extra args', () => {
+    const result = runScript({
+      SENTRY_CLI_EXTRA_ARGS: '--force-foreground --auth-token flag-token',
+      [extraArgsVariable]: '--wait-for 600',
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.args).toContain('--wait=600');
+    expect(result.args).not.toContain('--force-foreground');
+    expect(result.args).not.toContain('--no-wait');
+    expect(result.stdout).toContain('SENTRY_AUTH_TOKEN=flag-token');
+    expect(result.stderr).toContain('warning: sentry-cli - --force-foreground');
+    expect(result.stderr).not.toContain('flag-token');
+  });
+
+  it('passes the Sentry CLI v3 arguments to a v3 SENTRY_CLI_EXECUTABLE', () => {
+    const v3Cli = path.join(tempDir, 'mock-sentry-cli-v3.js');
+    fs.writeFileSync(
+      v3Cli,
+      `if (process.argv[2] === '--version') { console.log('sentry-cli 3.8.2'); process.exit(0); }
+      ${fs.readFileSync(mockSentryCliScript, 'utf8')}`,
+    );
+
+    const result = runScript({ SENTRY_CLI_EXECUTABLE: v3Cli, SENTRY_CLI_EXTRA_ARGS: '--force-foreground' });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.args).toContain('--force-foreground');
+    expect(result.args).not.toContain('--no-wait');
+    expect(result.args).not.toContain('--build-script');
+    // The v3 CLI reads sentry.properties itself.
+    expect(result.stdout).toContain('SENTRY_AUTH_TOKEN=undefined');
+    expect(result.stderr).not.toContain('warning: sentry-cli');
+  });
 });

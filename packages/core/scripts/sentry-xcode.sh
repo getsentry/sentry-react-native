@@ -26,8 +26,9 @@ if [[ "$SOURCEMAP_FILE" != /* ]]; then
   export SOURCEMAP_FILE="$(cd "$RN_PROJECT_ROOT" && pwd)/${SOURCEMAP_FILE#./}"
 fi
 
-# The Sentry CLI doesn't read sentry.properties or .env files, so pass their values as environment
-# variables. This also resolves SENTRY_CLI_EXECUTABLE when it isn't set. Not traced: it handles the auth token.
+# Picks the Sentry CLI and sets SENTRY_CLI_EXECUTABLE and SENTRY_CLI_MAJOR. The v4 CLI doesn't read
+# sentry.properties or .env files, so for v4 this also passes their values as environment variables.
+# Not traced: it handles the auth token.
 set +x
 SCRIPTS_DIR=$(dirname "$0")
 SENTRY_CLI_ENV=$("$LOCAL_NODE_BINARY" "$SCRIPTS_DIR/sentry-cli-env.js" "$SENTRY_PROPERTIES" "$SENTRY_DOTENV_PATH") || SENTRY_CLI_ENV=""
@@ -44,14 +45,21 @@ REACT_NATIVE_XCODE_DEFAULT="../node_modules/react-native/scripts/react-native-xc
 REACT_NATIVE_XCODE="${1:-$REACT_NATIVE_XCODE_DEFAULT}"
 
 [[ "$AUTO_RELEASE" == false ]] && [[ -z "$BUNDLE_COMMAND" || "$BUNDLE_COMMAND" != "ram-bundle" ]] && NO_AUTO_RELEASE="--no-auto-release"
-# In CI, the Sentry CLI waits for Sentry to process the upload. Don't wait, unless the extra args ask for it.
-case " $SENTRY_CLI_EXTRA_ARGS $SENTRY_CLI_RN_XCODE_EXTRA_ARGS" in
-  *" --wait"*) NO_WAIT="" ;;
-  *) NO_WAIT="--no-wait" ;;
-esac
+if [ "$SENTRY_CLI_MAJOR" = 3 ]; then
+  # TODO(next major): remove the Sentry CLI v3 arguments. See https://github.com/getsentry/sentry-react-native/issues/7073
+  NO_WAIT=""
+  BUILD_SCRIPT_FLAG=""
+else
+  # In CI, the Sentry CLI waits for Sentry to process the upload. Don't wait, unless the extra args ask for it.
+  case " $SENTRY_CLI_EXTRA_ARGS $SENTRY_CLI_RN_XCODE_EXTRA_ARGS" in
+    *" --wait"*) NO_WAIT="" ;;
+    *) NO_WAIT="--no-wait" ;;
+  esac
+  BUILD_SCRIPT_FLAG="--build-script"
+fi
 ARGS="--allow-xcode-infoplist-preprocessing $NO_AUTO_RELEASE $NO_WAIT $SENTRY_CLI_EXTRA_ARGS $SENTRY_CLI_RN_XCODE_EXTRA_ARGS"
 
-REACT_NATIVE_XCODE_WITH_SENTRY="\"$SENTRY_CLI_EXECUTABLE\" react-native xcode $ARGS --build-script \"$REACT_NATIVE_XCODE\""
+REACT_NATIVE_XCODE_WITH_SENTRY="\"$SENTRY_CLI_EXECUTABLE\" react-native xcode $ARGS $BUILD_SCRIPT_FLAG \"$REACT_NATIVE_XCODE\""
 
 exitCode=0
 

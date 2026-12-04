@@ -8,14 +8,15 @@
 
 ## Unreleased
 
-### Breaking Changes
+### Features
 
-- Use the Sentry CLI v4 (npm package `sentry`) instead of `@sentry/cli` v3 for source map and debug file uploads ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
-  - `SENTRY_CLI_EXECUTABLE` and `cli.executable` must point to a v4 `sentry` CLI.
-  - `SENTRY_CLI_EXTRA_ARGS`, `SENTRY_CLI_RN_XCODE_EXTRA_ARGS` and `SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS` are passed to v4 commands, which reject v3-only flags such as `--force-foreground`. See the [v3 migration guide](https://cli.sentry.dev/migrating-from-v3/).
-  - The SDK still reads `sentry.properties` and `.env.sentry-build-plugin` for its own uploads, but the v4 CLI doesn't. Scripts that run the CLI directly need the `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` environment variables.
-  - Uploads still don't wait for Sentry to process them. Add `--wait` to the Xcode extra args to wait.
-  - `@sentry/expo-upload-sourcemaps` needs Node.js 20 or later.
+- Upload source maps and debug files with the Sentry CLI v4 (npm package `sentry`), and fall back to the Sentry CLI v3 (`@sentry/cli`) where v4 can't run ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+  - The SDK passes the `sentry.properties` and `.env` values to the v4 CLI as environment variables, including the `http.proxy_*` and `log.level` keys and the `CURL_CA_BUNDLE` and `SSL_CERT_FILE` CA bundles.
+  - The SDK translates the v3 flags `--force-foreground`, `--quiet`, `--silent`, `--allow-failure`, `--wait-for`, `--auth-token`, `--url` and `--header` in `SENTRY_CLI_EXTRA_ARGS`, `SENTRY_CLI_RN_XCODE_EXTRA_ARGS` and `SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS` for v4, and warns. Other v3-only flags fail with v4. See the [v3 migration guide](https://cli.sentry.dev/migrating-from-v3/).
+  - A `SENTRY_CLI_EXECUTABLE` or `cli.executable` that points to a v3 CLI still gets the v3 arguments. On Node.js before 20, or when the `sentry` package isn't installed, the SDK uses the v3 CLI.
+  - The v4 CLI doesn't read the `http.verify_ssl`, `http.keepalive`, `http.max_retries` or `dif.*` keys.
+  - The v4 CLI uploads in the foreground, so the Xcode build waits for the upload to finish. Uploads still don't wait for Sentry to process them.
+  - The v4 CLI uses a self-hosted `url` from `.sentryclirc` only with credentials for that server, otherwise it stops with exit code 13. Its exit codes for other failures also differ from v3.
 
 ### Dependencies
 

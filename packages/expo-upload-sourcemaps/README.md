@@ -29,7 +29,7 @@ npx @sentry/expo-upload-sourcemaps dist
 | `SENTRY_ORG` | when no Expo plugin config is present | Sentry organization slug. Falls back to the `@sentry/react-native/expo` plugin config in `app.json` / `app.config.ts`, or the `defaults.org` entry in `android/sentry.properties` / `ios/sentry.properties`. |
 | `SENTRY_PROJECT` | when no Expo plugin config is present | Sentry project slug. Same fallback order as above. |
 | `SENTRY_URL` | optional | Sentry instance URL. Defaults to `https://sentry.io/`. |
-| `SENTRY_CLI_EXECUTABLE` | optional | Path override for the `sentry` CLI executable. Defaults to the CLI from the [`sentry`](https://www.npmjs.com/package/sentry) npm package, run with Node.js 20 or later. |
+| `SENTRY_CLI_EXECUTABLE` | optional | Path override for the Sentry CLI executable. Defaults to the CLI from the [`sentry`](https://www.npmjs.com/package/sentry) npm package on Node.js 20 or later, otherwise the CLI from `@sentry/cli`. |
 
 Environment variables are also read from `.env.sentry-build-plugin` at the project root.
 

@@ -31,8 +31,9 @@ RN_PROJECT_ROOT="${SENTRY_PROJECT_ROOT:-${PROJECT_DIR}/..}"
 
 [ -z "$SOURCEMAP_FILE" ] && export SOURCEMAP_FILE="$DERIVED_FILE_DIR/main.jsbundle.map"
 
-# The Sentry CLI doesn't read sentry.properties or .env files, so pass their values as environment
-# variables. This also resolves SENTRY_CLI_EXECUTABLE when it isn't set. Not traced: it handles the auth token.
+# Picks the Sentry CLI and sets SENTRY_CLI_EXECUTABLE and SENTRY_CLI_MAJOR. The v4 CLI doesn't read
+# sentry.properties or .env files, so for v4 this also passes their values as environment variables.
+# Not traced: it handles the auth token.
 set +x
 SCRIPTS_DIR=$(dirname "$0")
 SENTRY_CLI_ENV=$("$LOCAL_NODE_BINARY" "$SCRIPTS_DIR/sentry-cli-env.js" "$SENTRY_PROPERTIES" "$SENTRY_DOTENV_PATH") || SENTRY_CLI_ENV=""
@@ -47,11 +48,16 @@ set -x
 
 [[ $SENTRY_INCLUDE_NATIVE_SOURCES == "true" ]] && INCLUDE_SOURCES_FLAG="--include-sources" || INCLUDE_SOURCES_FLAG=""
 
-# In CI, the Sentry CLI waits for Sentry to process the upload. Don't wait, unless the extra args ask for it.
-case " $SENTRY_CLI_EXTRA_ARGS $SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS" in
-  *" --wait"*) NO_WAIT="" ;;
-  *) NO_WAIT="--no-wait" ;;
-esac
+if [ "$SENTRY_CLI_MAJOR" = 3 ]; then
+  # TODO(next major): remove the Sentry CLI v3 arguments. See https://github.com/getsentry/sentry-react-native/issues/7073
+  NO_WAIT=""
+else
+  # In CI, the Sentry CLI waits for Sentry to process the upload. Don't wait, unless the extra args ask for it.
+  case " $SENTRY_CLI_EXTRA_ARGS $SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS" in
+    *" --wait"*) NO_WAIT="" ;;
+    *) NO_WAIT="--no-wait" ;;
+  esac
+fi
 EXTRA_ARGS="$NO_WAIT $SENTRY_CLI_EXTRA_ARGS $SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS $INCLUDE_SOURCES_FLAG"
 
 UPLOAD_DEBUG_FILES="\"$SENTRY_CLI_EXECUTABLE\" debug-files upload $EXTRA_ARGS \"$DWARF_DSYM_FOLDER_PATH\""

@@ -1003,14 +1003,17 @@ fun processVariant(v: Any) {
                             }
                         }
 
-                        // The Sentry CLI doesn't read sentry.properties or .env files, so pass their values as
-                        // environment variables. This also resolves SENTRY_CLI_EXECUTABLE when it isn't set.
+                        // Picks the Sentry CLI and sets SENTRY_CLI_EXECUTABLE and SENTRY_CLI_MAJOR. The v4 CLI doesn't
+                        // read sentry.properties or .env files, so for v4 this also passes their values as environment variables.
                         val dotenvFile = System.getenv("SENTRY_DOTENV_PATH") ?: "$reactRoot/.env.sentry-build-plugin"
-                        val cliEnvProcess =
+                        val cliEnvProcessBuilder =
                             ProcessBuilder(listOf("node", cliEnvScript, propertiesFile, dotenvFile))
                                 .directory(reactRoot)
                                 .redirectError(ProcessBuilder.Redirect.INHERIT)
-                                .start()
+                        sentryProps.getProperty("cli.executable")?.let {
+                            cliEnvProcessBuilder.environment()["SENTRY_CLI_EXECUTABLE"] = it
+                        }
+                        val cliEnvProcess = cliEnvProcessBuilder.start()
                         val cliEnv =
                             cliEnvProcess.inputStream
                                 .bufferedReader()
@@ -1020,23 +1023,29 @@ fun processVariant(v: Any) {
                         if (cliEnvProcess.waitFor() != 0) {
                             throw GradleException("Sentry: could not read $propertiesFile or $dotenvFile for the Sentry CLI.")
                         }
-                        cliEnv.forEach { (key, value) -> environment(key, value) }
-                        if (flavorAware) {
+                        var cliExecutable =
+                            cliEnv["SENTRY_CLI_EXECUTABLE"]?.takeIf { it.isNotEmpty() }
+                                ?: throw GradleException(
+                                    "Sentry: could not find the Sentry CLI (the 'sentry' npm package). " +
+                                        "Reinstall @sentry/react-native, or set 'cli.executable' in $propertiesFile.",
+                                )
+                        // TODO(next major): remove the Sentry CLI v3 arguments. See https://github.com/getsentry/sentry-react-native/issues/7073
+                        val legacyCli = cliEnv["SENTRY_CLI_MAJOR"] == "3"
+                        cliEnv.filterKeys { it != "SENTRY_CLI_MAJOR" }.forEach { (key, value) -> environment(key, value) }
+                        if (legacyCli) {
+                            if (!flavorAware) {
+                                environment("SENTRY_PROPERTIES", propertiesFile)
+                            }
+                            if (System.getenv("SENTRY_DOTENV_PATH") == null && File(dotenvFile).exists()) {
+                                environment("SENTRY_DOTENV_PATH", dotenvFile)
+                            }
+                        } else if (flavorAware) {
                             // The variant's properties file wins over the environment, as the v3 CLI flags did.
                             if (sentryUrl != null) {
                                 environment("SENTRY_URL", sentryUrl)
                             }
                             environment("SENTRY_AUTH_TOKEN", sentryAuthToken!!)
                         }
-
-                        var cliExecutable =
-                            sentryProps.getProperty("cli.executable")
-                                ?: cliEnv["SENTRY_CLI_EXECUTABLE"]
-                                ?: System.getenv("SENTRY_CLI_EXECUTABLE")
-                                ?: throw GradleException(
-                                    "Sentry: could not find the Sentry CLI (the 'sentry' npm package). " +
-                                        "Reinstall @sentry/react-native, or set 'cli.executable' in $propertiesFile.",
-                                )
 
                         if (Os.isFamily(Os.FAMILY_WINDOWS)) {
                             cliExecutable = cliExecutable.replace("/", "\\")
@@ -1048,6 +1057,12 @@ fun processVariant(v: Any) {
                         if (logLevel != null) {
                             args.addAll(listOf("--log-level", logLevel))
                         }
+                        if (legacyCli && flavorAware) {
+                            if (sentryUrl != null) {
+                                args.addAll(listOf("--url", sentryUrl))
+                            }
+                            args.addAll(listOf("--auth-token", sentryAuthToken!!))
+                        }
                         args.addAll(
                             listOf(
                                 "react-native",
@@ -1056,17 +1071,25 @@ fun processVariant(v: Any) {
                                 bundleOutput.toString(),
                                 "--sourcemap",
                                 sourcemapOutput.toString(),
-                                // In CI, the Sentry CLI waits for Sentry to process the upload. Don't wait.
-                                "--no-wait",
                             ),
                         )
+                        if (!legacyCli) {
+                            // In CI, the Sentry CLI waits for Sentry to process the upload. Don't wait.
+                            args.add("--no-wait")
+                        }
                         if (flavorAware) {
                             args.addAll(listOf("--org", sentryOrg!!, "--project", sentryProject!!))
                         }
 
                         args.addAll(extraArgs)
 
-                        logger.lifecycle("Sentry-CLI arguments: $args")
+                        val loggedArgs =
+                            if (sentryAuthToken != null) {
+                                args.map { if (it == sentryAuthToken) "***" else it }
+                            } else {
+                                args
+                            }
+                        logger.lifecycle("Sentry-CLI arguments: $loggedArgs")
                         val osCompatibility = if (Os.isFamily(Os.FAMILY_WINDOWS)) listOf("cmd", "/c", "node") else emptyList()
                         commandLine(osCompatibility + args)
                     }

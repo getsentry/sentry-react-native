@@ -211,6 +211,96 @@ process.exit(exitCode);
     });
   });
 
+  describe('Sentry CLI v3', () => {
+    const allReceivedArgs = (stdout: string): string[][] =>
+      [...stdout.matchAll(/Arguments received: (.+)/g)].map(match => JSON.parse(match[1]));
+
+    /** Writes a mock CLI that prints `version` for `--version` and its arguments otherwise. */
+    const writeMockCli = (file: string, version: string) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(
+        file,
+        `#!/usr/bin/env node
+if (process.argv[2] === '--version') { console.log(${JSON.stringify(version)}); process.exit(0); }
+console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
+`,
+      );
+      fs.chmodSync(file, '755');
+      return file;
+    };
+
+    it('uploads each bundle with its sourcemap with a v3 SENTRY_CLI_EXECUTABLE', () => {
+      createAssets(['bundle.js', 'bundle.js.map', 'index.hbc', 'index.hbc.map']);
+      const v3Cli = writeMockCli(path.join(tempDir, 'sentry-cli'), 'sentry-cli 3.8.2');
+
+      const result = runScript({ SENTRY_CLI_EXECUTABLE: v3Cli });
+
+      expect(result.exitCode).toBe(0);
+      expect(allReceivedArgs(result.stdout)).toEqual([
+        ['sourcemaps', 'upload', path.join(outputDir, 'bundle.js'), path.join(outputDir, 'bundle.js.map')],
+        [
+          'sourcemaps',
+          'upload',
+          '--debug-id-reference',
+          path.join(outputDir, 'index.hbc'),
+          path.join(outputDir, 'index.hbc.map'),
+        ],
+      ]);
+      expect(result.stdout).toContain('Uploaded bundles and sourcemaps to Sentry successfully');
+    });
+
+    describe('without SENTRY_CLI_EXECUTABLE', () => {
+      let script: string;
+
+      // A copy of the uploader in a package with mock `sentry` (v4) and `@sentry/cli` (v3) packages.
+      beforeEach(() => {
+        const packageDir = path.join(tempDir, 'package');
+        script = path.join(packageDir, 'cli.js');
+        fs.mkdirSync(packageDir, { recursive: true });
+        fs.copyFileSync(path.resolve(__dirname, '../../../expo-upload-sourcemaps/cli.js'), script);
+        writeMockCli(path.join(packageDir, 'node_modules', '@sentry', 'cli', 'bin', 'sentry-cli'), 'sentry-cli 3.8.2');
+        const v4Cli = writeMockCli(path.join(packageDir, 'node_modules', 'sentry', 'bin.cjs'), '4.0.0');
+        fs.writeFileSync(
+          path.join(packageDir, 'node_modules', 'sentry', 'index.js'),
+          `exports.getPath = () => ${JSON.stringify(v4Cli)};\n`,
+        );
+        createAssets(['bundle.js', 'bundle.js.map']);
+      });
+
+      const runCopy = (nodeVersion: string) => {
+        const preload = path.join(tempDir, 'node-version.js');
+        fs.writeFileSync(preload, `Object.defineProperty(process.versions, 'node', { value: '${nodeVersion}' });\n`);
+        return spawnSync(process.execPath, ['-r', preload, script, outputDir], {
+          env: {
+            ...process.env,
+            SENTRY_ORG: 'test-org',
+            SENTRY_PROJECT: 'test-project',
+            SENTRY_URL: 'https://sentry.io/',
+            SENTRY_AUTH_TOKEN: 'test-token',
+            SENTRY_CLI_EXECUTABLE: undefined,
+          },
+          encoding: 'utf8',
+        });
+      };
+
+      it('uses the sentry package on Node.js 20 and later', () => {
+        const result = runCopy('20.0.0');
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)[0]?.slice(0, 2)).toEqual(['sourcemap', 'upload']);
+      });
+
+      it('falls back to the @sentry/cli package before Node.js 20', () => {
+        const result = runCopy('18.20.0');
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)).toEqual([
+          ['sourcemaps', 'upload', path.join(outputDir, 'bundle.js'), path.join(outputDir, 'bundle.js.map')],
+        ]);
+      });
+    });
+  });
+
   describe('environment variables', () => {
     it('requires SENTRY_AUTH_TOKEN', () => {
       createAssets(['bundle.js', 'bundle.js.map']);

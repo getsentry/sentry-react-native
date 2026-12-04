@@ -26,10 +26,11 @@ describe('sentry CLI resolution', () => {
     expect(xcodeDebugFilesScript).toContain('/sentry-cli-env.js"');
   });
 
-  it('resolves sentry relative to @sentry/expo-upload-sourcemaps in the Expo uploader', () => {
+  it('resolves the CLI relative to @sentry/expo-upload-sourcemaps in the Expo uploader', () => {
     const expoUploadSourcemapsScript = fs.readFileSync(path.join(EXPO_UPLOAD_SOURCEMAPS_DIR, 'cli.js'), 'utf8');
 
-    expect(expoUploadSourcemapsScript).toContain("require.resolve('sentry'");
+    expect(expoUploadSourcemapsScript).toContain("resolveFromThisPackage('sentry')");
+    expect(expoUploadSourcemapsScript).toContain("resolveFromThisPackage('@sentry/cli/bin/sentry-cli')");
     expect(expoUploadSourcemapsScript).toContain(RELATIVE_EXPO_UPLOAD_SOURCEMAPS_CLI_RESOLVER_PATH);
   });
 });
