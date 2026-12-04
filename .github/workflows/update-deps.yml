@@ -58,6 +58,7 @@ jobs:
         with:
           path: scripts/update-cli.sh
           name: CLI
+          pattern: '^cli@(?<version>[0-9.]+)$' # getsentry/toolkit also tags its other packages
           ssh-key: ${{ secrets.CI_DEPLOY_KEY }}
 
   sample-rn:
