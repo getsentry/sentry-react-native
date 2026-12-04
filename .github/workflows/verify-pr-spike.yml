@@ -384,8 +384,8 @@ jobs:
               "op", "description", "status", "data",
               "start_timestamp", "timestamp", "span_id", "parent_span_id",
           )
-          # The transaction's own span, from contexts.trace.
-          TRACE_FIELDS = ("op", "status", "span_id", "data")
+          # The transaction's own span and its trace id, from contexts.trace.
+          TRACE_FIELDS = ("op", "status", "span_id", "trace_id", "data")
           # Statuses no retry can change. A 404 is retried: the event may not be stored yet.
           FINAL_STATUSES = (400, 401, 403)
           # The token may be refused on the detail endpoint; /json/ has accepted it so far.
