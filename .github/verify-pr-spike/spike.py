@@ -6,9 +6,10 @@ Builds the sample without the PR (its `packages/core` diff from $BASE_SHA
 reverse-applied) and with it, rebuilding `packages/core` in between so each APK
 bundles its own JavaScript, then runs the flow in $VERIFY_FLOW on each build
 with the run ids the workflow passes in. Records timings, disk usage and bundle
-checks. After each flow it reads the ids of the error events and of the
-transactions the app sent from the device log; the `outputs` step hands them to
-the fetch job, one comma-separated list per side and kind.
+checks. After each flow it reads the ids of the error events the app sent from
+the device log, and with $VERIFY_TRANSACTIONS set to `true` the ids of its
+transactions too; the `outputs` step hands them to the fetch job, one
+comma-separated list per side and kind.
 
 Each subcommand is one workflow step. Results go to $RUNNER_TEMP/verify-pr-spike,
 which the workflow uploads.
@@ -37,6 +38,8 @@ OUT = Path(os.environ["RUNNER_TEMP"]) / "verify-pr-spike"
 RESULTS = OUT / "results.json"
 PATCH = OUT / f"pr{os.environ['VERIFY_PR']}.patch"
 SIDES = ("without", "with")
+# The workflow's `transactions` input: collect transaction ids as evidence.
+TRANSACTIONS = os.environ["VERIFY_TRANSACTIONS"] == "true"
 CORE = "packages/core"
 CORE_SRC = f"{CORE}/src/"
 # Same exclusions as the skill's patch (SKILL.md step 2).
@@ -289,7 +292,8 @@ def run_side(side, results):
     record["logcat_run_id_lines"] = logcat.count(run_id)
     record["logcat_envelopes_sent"] = logcat.count("Envelope sent successfully")
     record["event_ids"] = logged_ids(BEFORE_SEND_EVENT_ID, logcat)
-    record["transaction_ids"] = logged_ids(BEFORE_SEND_TRANSACTION_ID, logcat)
+    if TRANSACTIONS:
+        record["transaction_ids"] = logged_ids(BEFORE_SEND_TRANSACTION_ID, logcat)
     with (run_dir / "screencap.png").open("wb") as png:
         adb("exec-out", "screencap", "-p", stdout=png)
     # An all-black screenshot compresses to a few KB; a real one is much larger.
@@ -307,29 +311,32 @@ def cmd_run(_args):
     for side in SIDES:
         if run_side(side, results) != 0:
             failures.append(f"the Maestro flow failed for {side}")
-        # Evidence is an error event or a transaction; a side with neither fails.
+        # With transactions, each side needs one and error events are optional.
         record = results["runs"][side]
-        if not record["event_ids"] and not record["transaction_ids"]:
-            failures.append(
-                f"no 'Event beforeSend:' or 'Transaction beforeSend:' event id in the device log for {side}"
-            )
+        if TRANSACTIONS:
+            if not record["transaction_ids"]:
+                failures.append(f"no 'Transaction beforeSend:' event id in the device log for {side}")
+        elif not record["event_ids"]:
+            failures.append(f"no 'Event beforeSend:' event id in the device log for {side}")
         save(results)
     if failures:
         sys.exit("; ".join(failures))
 
 
 def cmd_outputs(_args):
-    """Writes each side's error and transaction ids as job outputs, comma-separated lists."""
+    """Writes each side's error ids, and transaction ids if collected, as job outputs, comma-separated lists."""
     runs = load()["runs"]
     with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
         for side in SIDES:
+            fh.write(f"{side}_event_ids={','.join(runs[side]['event_ids'])}\n")
+            if not TRANSACTIONS:
+                continue
             transaction_ids = runs[side]["transaction_ids"]
             if len(transaction_ids) > MAX_TRANSACTIONS:
                 print(
                     f"{side}: {len(transaction_ids)} transaction ids, passing the first "
                     f"{MAX_TRANSACTIONS}; results.json has them all"
                 )
-            fh.write(f"{side}_event_ids={','.join(runs[side]['event_ids'])}\n")
             fh.write(f"{side}_transaction_ids={','.join(transaction_ids[:MAX_TRANSACTIONS])}\n")
 
 
