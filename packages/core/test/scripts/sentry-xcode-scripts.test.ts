@@ -584,6 +584,19 @@ describe('sentry-xcode.sh', () => {
       expect(result.stdout).toContain('Relative React Native bundle');
     });
 
+    it('falls back to ../node_modules/react-native when REACT_NATIVE_PATH has no React Native script', () => {
+      const appRoot = path.join(tempDir, 'app');
+      const iosDir = path.join(appRoot, 'ios');
+      fs.mkdirSync(iosDir, { recursive: true });
+      writeRnScript(path.join(appRoot, 'node_modules', 'react-native'), 'Relative React Native bundle');
+      const staleReactNativePath = path.join(tempDir, 'moved', 'node_modules', 'react-native');
+
+      const result = runWithoutArg(iosDir, { REACT_NATIVE_PATH: staleReactNativePath });
+
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain('Relative React Native bundle');
+    });
+
     it('prefers the script passed as an argument over REACT_NATIVE_PATH', () => {
       const { reactNativePath } = makeHoistedMonorepo();
 
