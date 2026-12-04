@@ -80,6 +80,12 @@ Sentry.init({
   },
   _experiments: {
     enableUnhandledCPPExceptionsV2: true,
+    // For verifying #7169: turns on UI profiling, so uiProfilingIntegration sets the
+    // JS `thread.id` that the long task spans copy from the transaction.
+    profilingOptions: {
+      profileSessionSampleRate: 1.0,
+      lifecycle: 'trace',
+    },
   },
   enableJsHangTracking: true,
   attachJsHangFlamegraph: true,

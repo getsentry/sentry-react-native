@@ -1,0 +1,9 @@
+# Scenario for the #7169 verification: block the JS thread for 5 s on the Errors screen; the long task spans of the ErrorsScreen transaction carry thread.id.
+appId: io.sentry.reactnative.sample
+---
+- runFlow: steps/launch.yml
+- runFlow:
+    file: steps/open-errors-screen-button.yml
+    env:
+      BUTTON: 'Block JS thread for 5s'
+- takeScreenshot: block-js-thread
