@@ -122,6 +122,19 @@ const ErrorsScreen = (_props: Props) => {
           }}
         />
         <Button
+          title="Capture exception with TypeError cause"
+          onPress={() => {
+            // The cause has a different type than the error, so the order of
+            // exception.values shows which one is the main exception.
+            // verify-pr scenario for #7179.
+            const error = new Error('Request failed');
+            (error as { cause?: unknown }).cause = new TypeError(
+              'Network request failed',
+            );
+            Sentry.captureException(error);
+          }}
+        />
+        <Button
           title="Capture exception with breadcrumb"
           onPress={() => {
             Sentry.captureException(

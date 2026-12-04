@@ -1,0 +1,9 @@
+# Scenario for the #7179 verification: capture an Error with a TypeError cause; the last exception in exception.values is the main one.
+appId: io.sentry.reactnative.sample
+---
+- runFlow: steps/launch.yml
+- runFlow:
+    file: steps/open-errors-screen-button.yml
+    env:
+      BUTTON: 'Capture exception with TypeError cause'
+- takeScreenshot: typeerror-cause
