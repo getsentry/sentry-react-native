@@ -26,6 +26,15 @@ run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metr
 # `fetch_without_transaction_ids` or `fetch_with_transaction_ids` turn on
 # `transactions`. `ref`, `pr`, `base_sha` and `flow` are not needed then.
 #
+# Links-only mode: with `links_only` set, for PRs whose evidence is a metric,
+# which the token can't read. The build job builds and runs both sides as above
+# but needs no error or transaction id on either side, records each side's run
+# id and the UTC start and end of its flow in results.json, and prints them in
+# the job summary for a person to look the metrics up by hand. The fetch job is
+# skipped, so nothing is read back from Sentry. It can't be combined with
+# `transactions`, a fetch-only input or `probe_metric`: the build job refuses
+# that in its first step, so in this mode it runs even when one of those is set.
+#
 # Probe mode: with `probe_metric` set, the build job is skipped and the fetch
 # job makes one request for that metric's rows of the last 24 hours, to find
 # out whether the token can read metrics. It prints only the URL, the HTTP
@@ -60,6 +69,11 @@ on:
         type: string
       transactions:
         description: Also collect each side's transactions, for span evidence. Each side then needs one, and error events are optional
+        required: false
+        type: boolean
+        default: false
+      links_only:
+        description: Links-only mode, for metric evidence. Builds and runs both sides, needs no event ids, records each side's run id and flow time window, and skips the fetch job
         required: false
         type: boolean
         default: false
@@ -104,7 +118,9 @@ env:
 jobs:
   build:
     name: Build and run without and with the PR
-    if: ${{ inputs.fetch_run_id == '' && inputs.probe_metric == '' }}
+    # In links-only mode it always runs, so its first step can refuse links_only
+    # together with a fetch-only or probe input.
+    if: ${{ inputs.links_only || (inputs.fetch_run_id == '' && inputs.probe_metric == '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -122,6 +138,7 @@ jobs:
       VERIFY_FLOW: ${{ inputs.flow }}
       BASE_SHA: ${{ inputs.base_sha }}
       VERIFY_TRANSACTIONS: ${{ inputs.transactions }}
+      VERIFY_LINKS_ONLY: ${{ inputs.links_only }}
       RUN_ID_WITHOUT: gh${{ github.run_id }}-without
       RUN_ID_WITH: gh${{ github.run_id }}-with
     steps:
@@ -133,10 +150,39 @@ jobs:
           INPUT_PR: ${{ inputs.pr }}
           INPUT_BASE_SHA: ${{ inputs.base_sha }}
           INPUT_FLOW: ${{ inputs.flow }}
+          # Links-only mode and the inputs it can't be combined with.
+          INPUT_LINKS_ONLY: ${{ inputs.links_only }}
+          INPUT_TRANSACTIONS: ${{ inputs.transactions }}
+          INPUT_FETCH_RUN_ID: ${{ inputs.fetch_run_id }}
+          INPUT_FETCH_WITHOUT_IDS: ${{ inputs.fetch_without_ids }}
+          INPUT_FETCH_WITH_IDS: ${{ inputs.fetch_with_ids }}
+          INPUT_FETCH_WITHOUT_TRANSACTION_IDS: ${{ inputs.fetch_without_transaction_ids }}
+          INPUT_FETCH_WITH_TRANSACTION_IDS: ${{ inputs.fetch_with_transaction_ids }}
+          INPUT_PROBE_METRIC: ${{ inputs.probe_metric }}
         run: |
           import os
           import re
           import sys
+
+          # Each is refused with links_only when set. An unset boolean is "false".
+          LINKS_ONLY_EXCLUSIVE = {
+              "transactions": "INPUT_TRANSACTIONS",
+              "fetch_run_id": "INPUT_FETCH_RUN_ID",
+              "fetch_without_ids": "INPUT_FETCH_WITHOUT_IDS",
+              "fetch_with_ids": "INPUT_FETCH_WITH_IDS",
+              "fetch_without_transaction_ids": "INPUT_FETCH_WITHOUT_TRANSACTION_IDS",
+              "fetch_with_transaction_ids": "INPUT_FETCH_WITH_TRANSACTION_IDS",
+              "probe_metric": "INPUT_PROBE_METRIC",
+          }
+          if os.environ["INPUT_LINKS_ONLY"] == "true":
+              # Names only: an input's value is never printed.
+              combined = [
+                  name
+                  for name, variable in LINKS_ONLY_EXCLUSIVE.items()
+                  if os.environ[variable] not in ("", "false")
+              ]
+              if combined:
+                  sys.exit(f"invalid inputs: links_only can't be combined with {', '.join(combined)}")
 
           PATTERNS = {
               "ref": ("INPUT_REF", r"verify/[A-Za-z0-9._-]+"),
@@ -309,8 +355,9 @@ jobs:
   fetch:
     name: Fetch the events from Sentry
     needs: build
-    # In fetch-only and probe mode the build job is skipped; otherwise it must pass.
-    if: ${{ !cancelled() && (inputs.fetch_run_id != '' || inputs.probe_metric != '' || needs.build.result == 'success') }}
+    # Skipped in links-only mode. In fetch-only and probe mode the build job is
+    # skipped; otherwise it must pass.
+    if: ${{ !cancelled() && !inputs.links_only && (inputs.fetch_run_id != '' || inputs.probe_metric != '' || needs.build.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
