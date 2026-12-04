@@ -41,7 +41,15 @@ $SENTRY_CLI_ENV
 SENTRY_CLI_ENV_EOF
 set -x
 
-REACT_NATIVE_XCODE_DEFAULT="../node_modules/react-native/scripts/react-native-xcode.sh"
+# React Native's bundle phase runs this script without an argument when REACT_NATIVE_XCODE points at it.
+# Prefer the script in REACT_NATIVE_PATH, the build setting React Native's CocoaPods setup writes (0.69+),
+# so hoisted monorepos, where react-native is not in ../node_modules, find it. Only use it if the script
+# exists there. See https://github.com/getsentry/sentry-react-native/issues/7175
+if [ -n "$REACT_NATIVE_PATH" ] && [ -f "$REACT_NATIVE_PATH/scripts/react-native-xcode.sh" ]; then
+  REACT_NATIVE_XCODE_DEFAULT="$REACT_NATIVE_PATH/scripts/react-native-xcode.sh"
+else
+  REACT_NATIVE_XCODE_DEFAULT="../node_modules/react-native/scripts/react-native-xcode.sh"
+fi
 REACT_NATIVE_XCODE="${1:-$REACT_NATIVE_XCODE_DEFAULT}"
 
 [[ "$AUTO_RELEASE" == false ]] && [[ -z "$BUNDLE_COMMAND" || "$BUNDLE_COMMAND" != "ram-bundle" ]] && NO_AUTO_RELEASE="--no-auto-release"
