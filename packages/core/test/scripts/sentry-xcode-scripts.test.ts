@@ -501,6 +501,100 @@ describe('sentry-xcode.sh', () => {
     expect(args.slice(-2)).toEqual(['--build-script', mockReactNativeScript]);
   });
 
+  describe('React Native script resolution without an argument (issue #7175)', () => {
+    // React Native's bundle phase runs `$WITH_ENVIRONMENT $REACT_NATIVE_XCODE`, so when
+    // REACT_NATIVE_XCODE points at sentry-xcode.sh the script gets no argument.
+    const writeRnScript = (dir: string, message: string): string => {
+      const scriptsDir = path.join(dir, 'scripts');
+      fs.mkdirSync(scriptsDir, { recursive: true });
+      const script = path.join(scriptsDir, 'react-native-xcode.sh');
+      fs.writeFileSync(script, `#!/bin/bash\necho "${message}"\nexit 0\n`);
+      fs.chmodSync(script, '755');
+      return script;
+    };
+
+    const runWithoutArg = (cwd: string, env: Record<string, string> = {}) => {
+      const mockCollectModulesScript = path.join(tempDir, 'collect-modules.sh');
+      fs.writeFileSync(mockCollectModulesScript, '#!/bin/bash\nexit 0\n');
+      fs.chmodSync(mockCollectModulesScript, '755');
+      const childEnv: Record<string, string | undefined> = {
+        ...process.env,
+        NODE_BINARY: process.execPath,
+        SENTRY_CLI_EXECUTABLE: mockSentryCliScript,
+        PROJECT_DIR: cwd,
+        DERIVED_FILE_DIR: tempDir,
+        SENTRY_COLLECT_MODULES: mockCollectModulesScript,
+        SENTRY_DISABLE_AUTO_UPLOAD: 'true',
+        ...env,
+      };
+      if (!('REACT_NATIVE_PATH' in env)) {
+        delete childEnv.REACT_NATIVE_PATH;
+      }
+      const result = spawnSync('bash', [XCODE_SCRIPT], { cwd, env: childEnv, encoding: 'utf8' });
+      return { stdout: result.stdout, stderr: result.stderr, exitCode: result.status };
+    };
+
+    // Hoisted monorepo: <root>/node_modules/react-native, app in <root>/apps/mobile/ios.
+    const makeHoistedMonorepo = () => {
+      const root = path.join(tempDir, 'monorepo');
+      const iosDir = path.join(root, 'apps', 'mobile', 'ios');
+      fs.mkdirSync(iosDir, { recursive: true });
+      const reactNativePath = path.join(root, 'node_modules', 'react-native');
+      writeRnScript(reactNativePath, 'Hoisted React Native bundle');
+      return { iosDir, reactNativePath };
+    };
+
+    it('runs the script from REACT_NATIVE_PATH in a hoisted monorepo', () => {
+      const { iosDir, reactNativePath } = makeHoistedMonorepo();
+
+      const result = runWithoutArg(iosDir, { REACT_NATIVE_PATH: reactNativePath });
+
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain('Hoisted React Native bundle');
+    });
+
+    it('runs the script from REACT_NATIVE_PATH for the upload', () => {
+      const { iosDir, reactNativePath } = makeHoistedMonorepo();
+      const echoScript = path.join(tempDir, 'mock-sentry-cli-echo-args.js');
+      fs.writeFileSync(echoScript, "console.log('ARGS=' + JSON.stringify(process.argv.slice(2)));");
+
+      const result = runWithoutArg(iosDir, {
+        REACT_NATIVE_PATH: reactNativePath,
+        SENTRY_DISABLE_AUTO_UPLOAD: 'false',
+        SENTRY_CLI_EXECUTABLE: echoScript,
+      });
+
+      expect(result.exitCode).toBe(0);
+      const args: string[] = JSON.parse(/ARGS=(.+)/.exec(result.stdout)![1]);
+      expect(args.slice(-2)).toEqual([
+        '--build-script',
+        path.join(reactNativePath, 'scripts', 'react-native-xcode.sh'),
+      ]);
+    });
+
+    it('falls back to ../node_modules/react-native when REACT_NATIVE_PATH is not set', () => {
+      const appRoot = path.join(tempDir, 'app');
+      const iosDir = path.join(appRoot, 'ios');
+      fs.mkdirSync(iosDir, { recursive: true });
+      writeRnScript(path.join(appRoot, 'node_modules', 'react-native'), 'Relative React Native bundle');
+
+      const result = runWithoutArg(iosDir);
+
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain('Relative React Native bundle');
+    });
+
+    it('prefers the script passed as an argument over REACT_NATIVE_PATH', () => {
+      const { reactNativePath } = makeHoistedMonorepo();
+
+      const result = runScript({ REACT_NATIVE_PATH: reactNativePath, SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
+
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain('Mock React Native bundle');
+      expect(result.stdout).not.toContain('Hoisted React Native bundle');
+    });
+  });
+
   describe('project path containing spaces (issue #6583)', () => {
     // Put react-native-xcode.sh in a directory whose path contains a space. The disable and Debug
     // branches re-parse REACT_NATIVE_XCODE via `/bin/sh -c`, which word-splits on the space unless
