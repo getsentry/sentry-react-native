@@ -7649,23 +7649,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/cli-darwin@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli-darwin@npm:3.8.2"
-  conditions: os=darwin
-  languageName: node
-  linkType: hard
-
 "@sentry/cli-linux-arm64@npm:2.58.6":
   version: 2.58.6
   resolution: "@sentry/cli-linux-arm64@npm:2.58.6"
-  conditions: (os=linux | os=freebsd | os=android) & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@sentry/cli-linux-arm64@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli-linux-arm64@npm:3.8.2"
   conditions: (os=linux | os=freebsd | os=android) & cpu=arm64
   languageName: node
   linkType: hard
@@ -7677,23 +7663,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/cli-linux-arm@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli-linux-arm@npm:3.8.2"
-  conditions: (os=linux | os=freebsd | os=android) & cpu=arm
-  languageName: node
-  linkType: hard
-
 "@sentry/cli-linux-i686@npm:2.58.6":
   version: 2.58.6
   resolution: "@sentry/cli-linux-i686@npm:2.58.6"
-  conditions: (os=linux | os=freebsd | os=android) & (cpu=x86 | cpu=ia32)
-  languageName: node
-  linkType: hard
-
-"@sentry/cli-linux-i686@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli-linux-i686@npm:3.8.2"
   conditions: (os=linux | os=freebsd | os=android) & (cpu=x86 | cpu=ia32)
   languageName: node
   linkType: hard
@@ -7705,23 +7677,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/cli-linux-x64@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli-linux-x64@npm:3.8.2"
-  conditions: (os=linux | os=freebsd | os=android) & cpu=x64
-  languageName: node
-  linkType: hard
-
 "@sentry/cli-win32-arm64@npm:2.58.6":
   version: 2.58.6
   resolution: "@sentry/cli-win32-arm64@npm:2.58.6"
-  conditions: os=win32 & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@sentry/cli-win32-arm64@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli-win32-arm64@npm:3.8.2"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
@@ -7733,63 +7691,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/cli-win32-i686@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli-win32-i686@npm:3.8.2"
-  conditions: os=win32 & (cpu=x86 | cpu=ia32)
-  languageName: node
-  linkType: hard
-
 "@sentry/cli-win32-x64@npm:2.58.6":
   version: 2.58.6
   resolution: "@sentry/cli-win32-x64@npm:2.58.6"
   conditions: os=win32 & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@sentry/cli-win32-x64@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli-win32-x64@npm:3.8.2"
-  conditions: os=win32 & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@sentry/cli@npm:3.8.2":
-  version: 3.8.2
-  resolution: "@sentry/cli@npm:3.8.2"
-  dependencies:
-    "@sentry/cli-darwin": "npm:3.8.2"
-    "@sentry/cli-linux-arm": "npm:3.8.2"
-    "@sentry/cli-linux-arm64": "npm:3.8.2"
-    "@sentry/cli-linux-i686": "npm:3.8.2"
-    "@sentry/cli-linux-x64": "npm:3.8.2"
-    "@sentry/cli-win32-arm64": "npm:3.8.2"
-    "@sentry/cli-win32-i686": "npm:3.8.2"
-    "@sentry/cli-win32-x64": "npm:3.8.2"
-    progress: "npm:^2.0.3"
-    proxy-from-env: "npm:^1.1.0"
-    undici: "npm:^6.22.0"
-    which: "npm:^2.0.2"
-  dependenciesMeta:
-    "@sentry/cli-darwin":
-      optional: true
-    "@sentry/cli-linux-arm":
-      optional: true
-    "@sentry/cli-linux-arm64":
-      optional: true
-    "@sentry/cli-linux-i686":
-      optional: true
-    "@sentry/cli-linux-x64":
-      optional: true
-    "@sentry/cli-win32-arm64":
-      optional: true
-    "@sentry/cli-win32-i686":
-      optional: true
-    "@sentry/cli-win32-x64":
-      optional: true
-  bin:
-    sentry-cli: bin/sentry-cli
-  checksum: 10c0/4b0384f5eacccbf868e2626f068f18d245f1f1ebc38ff5e55ae639a904b05269537de99d4aee2269a6b7bfaa292a522b9414e228306276c8bf063fb4410fd756
   languageName: node
   linkType: hard
 
@@ -7869,7 +7774,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@sentry/expo-upload-sourcemaps@workspace:packages/expo-upload-sourcemaps"
   dependencies:
-    "@sentry/cli": "npm:3.8.2"
+    sentry: "npm:4.0.0"
   peerDependencies:
     "@expo/env": "*"
     dotenv: "*"
@@ -7966,7 +7871,6 @@ __metadata:
     "@react-native/jest-preset": "npm:0.88.1"
     "@sentry/browser": "npm:10.78.0"
     "@sentry/bundler-plugins": "npm:10.78.0"
-    "@sentry/cli": "npm:3.8.2"
     "@sentry/core": "npm:10.78.0"
     "@sentry/eslint-plugin-sdk": "npm:10.78.0"
     "@sentry/expo-upload-sourcemaps": "workspace:*"
@@ -8001,6 +7905,7 @@ __metadata:
     react-native: "npm:0.88.1"
     react-test-renderer: "npm:19.3.0"
     rimraf: "npm:^4.1.1"
+    sentry: "npm:4.0.0"
     ts-jest: "npm:^29.3.1"
     typescript: "npm:~5.9.3"
     uglify-js: "npm:^3.17.4"
@@ -25043,7 +24948,6 @@ __metadata:
   resolution: "sentry-react-native@workspace:."
   dependencies:
     "@naturalcycles/ktlint": "npm:^1.13.0"
-    "@sentry/cli": "npm:3.8.2"
     downlevel-dts: "npm:^0.11.0"
     google-java-format: "npm:^1.4.0"
     lerna: "npm:^9.0.7"
@@ -25053,8 +24957,18 @@ __metadata:
     pmd-bin: "npm:^2.5.0"
     react-native-version: "npm:^4.0.0"
     replace-in-file: "npm:^7.0.1"
+    sentry: "npm:4.0.0"
   languageName: unknown
   linkType: soft
+
+"sentry@npm:4.0.0":
+  version: 4.0.0
+  resolution: "sentry@npm:4.0.0"
+  bin:
+    sentry: dist/bin.cjs
+  checksum: 10c0/f2779439e0ccf65c1992490fbe164e353052f2223cecd63488240243c406e4eea6cc2cd3f7daa152028293ef8200c553dcaba581a60e698248ab9bfe257a98bc
+  languageName: node
+  linkType: hard
 
 "serialize-error@npm:^11.0.1":
   version: 11.0.3
@@ -27050,7 +26964,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"undici@npm:^6.18.2, undici@npm:^6.22.0, undici@npm:^6.25.0":
+"undici@npm:^6.18.2, undici@npm:^6.25.0":
   version: 6.29.1
   resolution: "undici@npm:6.29.1"
   checksum: 10c0/2d6970289fcbaca69a484e968fbb5e6fdadf7d9bff30bb5476f71b619d143ec76df1c75a309ac3cb3b3d78238793c613dcaad47dc9d92b63f9e8e73b86ffec23
