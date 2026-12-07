@@ -22,6 +22,7 @@
 
 ### Fixes
 
+- Fix the source maps of Expo Router server bundles (API routes, server rendering) being off by one line ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
 - Fix the iOS Release build failing in hoisted monorepos because `sentry-xcode.sh` looked for React Native in `../node_modules` ([#7182](https://github.com/getsentry/sentry-react-native/pull/7182))
 - Keep the original exception as the main one when it has linked errors, so the `cause` no longer becomes the issue title ([#7179](https://github.com/getsentry/sentry-react-native/pull/7179))
   - Errors with a linked cause may group into new issues after upgrading

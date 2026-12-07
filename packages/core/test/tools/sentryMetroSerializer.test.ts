@@ -1,4 +1,4 @@
-import type { MixedOutput, Module } from 'metro';
+import type { MixedOutput, Module, ReadOnlyGraph } from 'metro';
 
 import { generateModuleMetadataInjectorCode } from '@sentry/bundler-plugins/core';
 import * as fs from 'fs';
@@ -214,6 +214,41 @@ describe('Sentry Metro Serializer', () => {
       ]);
       expect(secondRunPremodules).toHaveLength(1);
     });
+
+    describe.each(['node', 'react-server'])(
+      'before asset serialization plugin in server environment %s',
+      environment => {
+        const plugin = unstableBeforeAssetSerializationModuleMetadataPlugin(moduleMetadata);
+        const graph = {
+          transformOptions: { platform: 'web', customTransformOptions: { environment } },
+        } as unknown as ReadOnlyGraph<MixedOutput>;
+        const mockPreludeModule = (): Module<MixedOutput> =>
+          ({
+            dependencies: new Map(),
+            getSource: () => Buffer.from('var __DEV__=false;'),
+            inverseDependencies: new Set(),
+            path: '__prelude__',
+            output: [{ type: 'js/script/virtual', data: { code: 'var __DEV__=false;', lineCount: 1, map: [] } }],
+          }) as unknown as Module<MixedOutput>;
+
+        test('appends module metadata to the prelude once, without adding a module or a line', () => {
+          const prelude = mockPreludeModule();
+
+          const premodules = plugin({ graph, premodules: [prelude] });
+          const secondRunPremodules = plugin({ graph, premodules });
+
+          const expectedCode = `var __DEV__=false;${createModuleMetadataSnippet(moduleMetadata)}`;
+          expect(premodules.map(module => module.path)).toEqual(['__prelude__']);
+          expect(premodules[0]?.output[0]?.data.code).toEqual(expectedCode);
+          expect(secondRunPremodules[0]?.output[0]?.data.code).toEqual(expectedCode);
+          expect(prelude.output[0]?.data.code).toEqual('var __DEV__=false;');
+        });
+
+        test('skips the injection if there is no prelude module', () => {
+          expect(plugin({ graph, premodules: [] })).toEqual([]);
+        });
+      },
+    );
   });
 
   describe('calculateDebugId', () => {
