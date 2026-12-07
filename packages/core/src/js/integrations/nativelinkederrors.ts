@@ -59,7 +59,7 @@ function preprocessEvent(event: Event, hint: EventHint | undefined, client: Clie
     linkedErrors.push(nativeStackAndroidException);
   }
 
-  event.exception.values = [...event.exception.values, ...linkedErrors];
+  event.exception.values = [...linkedErrors.reverse(), ...event.exception.values];
 
   event.debug_meta = event.debug_meta || {};
   event.debug_meta.images = event.debug_meta.images || [];

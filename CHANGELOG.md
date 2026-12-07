@@ -10,6 +10,31 @@
 
 ### Features
 
+- Upload source maps and debug files with the Sentry CLI v4 (npm package `sentry`), and fall back to the Sentry CLI v3 (`@sentry/cli`) where v4 can't run ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+  - The SDK passes the `sentry.properties` and `.env` values to the v4 CLI as environment variables, including the `http.proxy_*` and `log.level` keys and the `CURL_CA_BUNDLE` and `SSL_CERT_FILE` CA bundles.
+  - The SDK translates the v3 flags `--force-foreground`, `--quiet`, `--silent`, `--allow-failure`, `--wait-for`, `--auth-token`, `--url` and `--header` in `SENTRY_CLI_EXTRA_ARGS`, `SENTRY_CLI_RN_XCODE_EXTRA_ARGS` and `SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS` for v4, and warns. Other v3-only flags fail with v4. See the [v3 migration guide](https://cli.sentry.dev/migrating-from-v3/).
+  - A `SENTRY_CLI_EXECUTABLE` or `cli.executable` that points to a v3 CLI still gets the v3 arguments. On Node.js before 20, or when the `sentry` package isn't installed, the SDK uses the v3 CLI.
+  - The v4 CLI doesn't read the `http.verify_ssl`, `http.keepalive`, `http.max_retries` or `dif.*` keys.
+  - The v4 CLI uploads in the foreground, so the Xcode build waits for the upload to finish. Uploads still don't wait for Sentry to process them.
+  - The v4 CLI uses a self-hosted `url` from `.sentryclirc` only with credentials for that server, otherwise it stops with exit code 13. Its exit codes for other failures also differ from v3.
+  - The v4 CLI sends usage and error telemetry about itself to Sentry. Set `SENTRY_CLI_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` in the build environment to opt out.
+
+### Fixes
+
+- Fix the iOS Release build failing in hoisted monorepos because `sentry-xcode.sh` looked for React Native in `../node_modules` ([#7182](https://github.com/getsentry/sentry-react-native/pull/7182))
+- Keep the original exception as the main one when it has linked errors, so the `cause` no longer becomes the issue title ([#7179](https://github.com/getsentry/sentry-react-native/pull/7179))
+  - Errors with a linked cause may group into new issues after upgrading
+
+### Dependencies
+
+- Bump CLI from v3.8.2 to v4.6.0 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7180](https://github.com/getsentry/sentry-react-native/pull/7180), [#7186](https://github.com/getsentry/sentry-react-native/pull/7186))
+  - [changelog](https://github.com/getsentry/toolkit/releases/tag/cli%404.0.0)
+  - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.6.0)
+
+## 8.38.0
+
+### Features
+
 - Report JS thread hangs as errors on Android with the experimental `enableJsHangTracking` option ([#7111](https://github.com/getsentry/sentry-react-native/pull/7111))
 - Show the JS profile of the `ui.long-task` spans of `longTaskIntegration` when UI profiling runs ([#7169](https://github.com/getsentry/sentry-react-native/pull/7169))
 
@@ -18,12 +43,16 @@
 - Fix a crash in the Hermes sampler thread (`invalid pthread_t passed to pthread_kill`) on Android when a profile runs during a reload on the New Architecture ([#7157](https://github.com/getsentry/sentry-react-native/pull/7157))
 - Keep Hermes `InternalBytecode.js` frames out of app on sentry.io, so they no longer drive issue grouping ([#7138](https://github.com/getsentry/sentry-react-native/pull/7138))
   - The frames are now sent as `app:///node_modules/hermes/InternalBytecode.js`. Issues whose grouping included these frames may regroup.
+- Use `Date.now()` for span and log timestamps, so they stay correct after the device sleeps. This also fixes time to display spans that included the sleep time and ended as `deadline_exceeded` ([#7168](https://github.com/getsentry/sentry-react-native/pull/7168), [#7170](https://github.com/getsentry/sentry-react-native/pull/7170))
 
 ### Dependencies
 
 - Bump Android SDK from v8.66.0 to v8.67.0 ([#7167](https://github.com/getsentry/sentry-react-native/pull/7167))
   - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8670)
   - [diff](https://github.com/getsentry/sentry-java/compare/8.66.0...8.67.0)
+- Bump Cocoa SDK from v9.36.0 to v9.36.1 ([#7174](https://github.com/getsentry/sentry-react-native/pull/7174))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9361)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.36.0...9.36.1)
 
 ## 8.37.0
 
