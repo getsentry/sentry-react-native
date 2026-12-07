@@ -2012,6 +2012,40 @@ describe('appLoaded() API', () => {
     expect(onAppStartEnd).toHaveBeenCalledWith(now - 100 + 50);
   });
 
+  describe('with an unsampled first root span', () => {
+    let unsampledClient: TestClient;
+    let onAppStartEnd: jest.Mock;
+
+    beforeEach(() => {
+      unsampledClient = new TestClient({
+        ...getDefaultTestClientOptions(),
+        enableAppStartTracking: true,
+        tracesSampleRate: 0,
+      });
+      setCurrentClient(unsampledClient);
+      unsampledClient.init();
+      unsampledClient.addIntegration(appStartIntegration({ standalone: false }));
+      onAppStartEnd = jest.fn();
+      unsampledClient.on('appStartEnd', onAppStartEnd);
+      _setAppStartEndData({ timestampMs: 1_000, endFrames: null });
+    });
+
+    it('emits the appLoaded() end after the fallback end', async () => {
+      startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+      mockFunction(timestampInSeconds).mockReturnValueOnce(2);
+      await _appLoaded();
+
+      expect(onAppStartEnd.mock.calls).toEqual([[1_000], [2_000]]);
+    });
+
+    it('does not emit on appLoaded() before the fallback end', async () => {
+      mockFunction(timestampInSeconds).mockReturnValueOnce(2);
+      await _appLoaded();
+
+      expect(onAppStartEnd).not.toHaveBeenCalled();
+    });
+  });
+
   it('emits appStartEnd with the recorded end when the native app start data is missing', async () => {
     const now = Date.now();
     const onAppStartEnd = jest.fn();

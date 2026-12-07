@@ -64,6 +64,7 @@ export type AppStartIntegration = Integration & {
   extendAppStart: () => void;
   getExtendedAppStartSpan: () => Span;
   finishExtendedAppStart: () => Promise<void>;
+  onAppStartEndUpdated: () => void;
 };
 
 /**
@@ -154,6 +155,7 @@ export async function _appLoaded(): Promise<void> {
     _setAppStartEndData({ timestampMs, endFrames: null });
   }
   isRecordedAppStartEndTimestampMsManual = true;
+  client.getIntegrationByName<AppStartIntegration>(INTEGRATION_NAME)?.onAppStartEndUpdated();
 
   await fetchAndUpdateEndFrames();
 
@@ -520,6 +522,16 @@ export const appStartIntegration = ({
     }
     // The bundle start and an end recorded in an earlier run are before this run.
     return recordedEndMs && recordedEndMs >= appStartRunBeginMs ? recordedEndMs : undefined;
+  };
+
+  /**
+   * Sends the end that `appLoaded()` recorded when the fallback end was already sent. Tasks reported
+   * before keep the earlier end, because a sent metric cannot change.
+   */
+  const onAppStartEndUpdated = (): void => {
+    if (appStartEndEmitted && !appStartDataFlushed) {
+      emitAppStartEnd();
+    }
   };
 
   const failAppStartAttach = (): false => {
@@ -1124,6 +1136,7 @@ Reporting the app start measurement only and leaving the screen TTID/TTFD anchor
     extendAppStart,
     getExtendedAppStartSpan,
     finishExtendedAppStart,
+    onAppStartEndUpdated,
     setFirstStartedActiveRootSpanId,
   } as AppStartIntegration;
 };
