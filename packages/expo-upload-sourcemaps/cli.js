@@ -118,6 +118,11 @@ function groupAssets(assetPaths) {
   return groups;
 }
 
+/** Sentry CLI v3 reads its path arguments as glob patterns, so match the glob characters literally. */
+function escapeGlob(filePath) {
+  return filePath.replace(/[[\]*?]/g, character => `[${character}]`);
+}
+
 /** Uploads each bundle and source map pair with Sentry CLI v3, which takes the files, not a directory. */
 function uploadWithSentryCliV3(sentryCliBin, outputDir, env) {
   const files = getAssetPathsSync(outputDir);
@@ -146,7 +151,7 @@ function uploadWithSentryCliV3(sentryCliBin, outputDir, env) {
     if (isHermes) {
       args.push('--debug-id-reference');
     }
-    args.push(...assets);
+    args.push(...assets.map(escapeGlob));
 
     const result = spawnSync(sentryCliBin, args, { env, stdio: 'inherit' });
 
