@@ -11,7 +11,7 @@
 ### Features
 
 - Report JS thread hangs as errors on Android with the experimental `enableJsHangTracking` option ([#7111](https://github.com/getsentry/sentry-react-native/pull/7111))
-- Add the route, the foreground state, the app start phase and the root span at the start of each task to the `react_native.long_task.duration` metric of `longTaskIntegration` ([#7119](https://github.com/getsentry/sentry-react-native/pull/7119))
+- Add the route, the foreground state, the app start phase and the name of the root span at the start of each task to the `react_native.long_task.duration` metric of `longTaskIntegration` ([#7119](https://github.com/getsentry/sentry-react-native/pull/7119))
 
 ### Fixes
 

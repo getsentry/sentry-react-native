@@ -10,7 +10,6 @@ import {
   getSpanDescendants,
   hasSpansEnabled,
   metrics,
-  SEMANTIC_ATTRIBUTE_SENTRY_OP,
   SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN,
   SEMANTIC_ATTRIBUTE_SENTRY_SEGMENT_NAME,
   spanToJSON,
@@ -110,7 +109,7 @@ interface RootSpanRecord {
  * independently of tracing. With the `spans` option, it also adds the long tasks that overlap
  * a transaction as `ui.long-task` child spans.
  *
- * Each metric has the route, the foreground state, the app start phase and the root span
+ * Each metric has the route, the foreground state, the app start phase and the name of the root span
  * at the time the task started.
  *
  * Requires React Native 0.82 or newer on the New Architecture.
@@ -274,18 +273,13 @@ const createMetricReporter = (client: Client): MetricReporter => {
 
     const appStartEndMs = valueAt(appStarts, startTimestamp);
     if (appStartEndMs !== undefined) {
-      attributes['app.start_phase'] = startTimestamp * 1000 < appStartEndMs ? 'app_start' : 'steady_state';
+      attributes['app.start_phase'] = startTimestamp * 1000 < appStartEndMs ? 'starting' : 'steady_state';
     }
 
     const rootSpan = rootSpanAt(rootSpans, startTimestamp);
-    if (rootSpan) {
-      const { description, op } = spanToJSON(rootSpan);
-      if (description) {
-        attributes[SEMANTIC_ATTRIBUTE_SENTRY_SEGMENT_NAME] = description;
-      }
-      if (op) {
-        attributes[SEMANTIC_ATTRIBUTE_SENTRY_OP] = op;
-      }
+    const rootSpanName = rootSpan && spanToJSON(rootSpan).description;
+    if (rootSpanName) {
+      attributes[SEMANTIC_ATTRIBUTE_SENTRY_SEGMENT_NAME] = rootSpanName;
     }
 
     metrics.distribution(METRIC_NAME, durationMs, { unit: 'millisecond', attributes });

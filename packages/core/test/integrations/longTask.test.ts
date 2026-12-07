@@ -469,7 +469,7 @@ describe('longTaskIntegration', () => {
       expect(metricAttributes()).toEqual([expect.not.objectContaining({ 'app.in_foreground': expect.anything() })]);
     });
 
-    it('adds the name and op of the root span at the start of each task', () => {
+    it('adds the name of the root span at the start of each task', () => {
       setup();
 
       startInactiveSpan({ name: 'Home', op: 'navigation', forceTransaction: true, startTime: at(1_000) }).end(
@@ -479,11 +479,11 @@ describe('longTaskIntegration', () => {
       observer().emitEntries({ startTime: 1_500, duration: 300 }, { startTime: 2_500, duration: 300 });
 
       expect(metricAttributes()).toEqual([
-        expect.objectContaining({ 'sentry.segment.name': 'Home', 'sentry.op': 'navigation' }),
+        expect.objectContaining({ 'sentry.segment.name': 'Home' }),
         expect.anything(),
       ]);
       expect(metricAttributes()[1]).not.toHaveProperty('sentry.segment.name');
-      expect(metricAttributes()[1]).not.toHaveProperty('sentry.op');
+      expect(metricAttributes()[0]).not.toHaveProperty('sentry.op');
     });
 
     it('adds the app start phase of each task', () => {
@@ -494,7 +494,7 @@ describe('longTaskIntegration', () => {
       observer().emitEntries({ startTime: 1_500, duration: 300 }, { startTime: 2_500, duration: 300 });
 
       expect(metricAttributes()).toEqual([
-        expect.objectContaining({ 'app.start_phase': 'app_start' }),
+        expect.objectContaining({ 'app.start_phase': 'starting' }),
         expect.objectContaining({ 'app.start_phase': 'steady_state' }),
       ]);
     });
@@ -525,7 +525,7 @@ describe('longTaskIntegration', () => {
         advanceTo(2_000);
         emit('appStartEnd', START_MS + 2_000);
 
-        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
+        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'starting' })]);
       });
 
       it('reports the waiting tasks with the phase when the first root span is not sampled', () => {
@@ -539,7 +539,7 @@ describe('longTaskIntegration', () => {
         startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
         _clearAppStartEndData();
 
-        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
+        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'starting' })]);
       });
 
       it('waits again for the app start end of a new app run', () => {
@@ -555,7 +555,7 @@ describe('longTaskIntegration', () => {
 
         emit('appStartEnd', START_MS + 6_000);
 
-        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'app_start' })]);
+        expect(metricAttributes()).toEqual([expect.objectContaining({ 'app.start_phase': 'starting' })]);
       });
 
       it('reports a late task of the previous app run with the app start end of that run', () => {
@@ -573,7 +573,7 @@ describe('longTaskIntegration', () => {
 
         expect(metricAttributes()).toEqual([
           expect.objectContaining({ 'app.start_phase': 'steady_state' }),
-          expect.objectContaining({ 'app.start_phase': 'app_start' }),
+          expect.objectContaining({ 'app.start_phase': 'starting' }),
         ]);
       });
 
