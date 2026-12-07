@@ -51,6 +51,8 @@ jobs:
       PRODUCTION: ${{ matrix.build-type == 'production' && '1' || '0' }}
       RCT_NEW_ARCH_ENABLED: ${{ matrix.rn-architecture == 'new' && '1' || '0' }}
       SENTRY_DISABLE_AUTO_UPLOAD: "false"
+      # TEMPORARY, to be dropped: forces the v3 CLI to show that the symbolication check passes with it.
+      SENTRY_CLI_EXECUTABLE: ${{ github.workspace }}/dev-packages/e2e-tests/react-native-versions/${{ matrix.rn-version }}/RnDiffApp/node_modules/@sentry/cli/bin/sentry-cli
     strategy:
       fail-fast: false # keeps matrix running if one fails
       matrix:
