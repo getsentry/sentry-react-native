@@ -1,0 +1,33 @@
+appId: ${APP_ID}
+jsEngine: graaljs
+---
+# Asserts that Sentry symbolicated the top in-app frame of the event shown in the app.
+# Needs a build that uploaded its source maps, see ASSERT_SYMBOLICATION in cli.mjs.
+- copyTextFrom:
+    id: "eventId"
+- assertTrue: ${maestro.copiedText}
+
+- runScript:
+    file: sentryApi.js
+    env:
+      fetch: symbolicatedFrame
+      id: ${maestro.copiedText}
+      sentryAuthToken: ${SENTRY_AUTH_TOKEN}
+
+- assertTrue:
+    condition: ${!/js_no_source|js_invalid_source|js_invalid_sourcemap_location/.test(output.processingErrors)}
+    label: "Event has no source map processing error"
+
+- assertTrue:
+    condition: ${!/\.(js)?bundle$/.test(output.filename)}
+    label: "Frame filename is not the bundle"
+
+# The path the source map gives the test app's screen, relative to the project root. An absolute
+# path of the build machine (app:///Users/..., app:///private/...) fails here.
+- assertTrue:
+    condition: ${output.absPath == 'app:///node_modules/sentry-react-native-e2e-tests/dist/EndToEndTests.js'}
+    label: "Frame absPath is relative to the project"
+
+- assertTrue:
+    condition: ${output.hasSourceContext == true}
+    label: "Frame has source context"

@@ -34,6 +34,10 @@ if (argv.length >= 4) {
 }
 console.log(`Performing actions: ${actions}`);
 
+// A frame can only come back symbolicated when the build uploaded its source maps. CI builds always do
+// (see e2e-v2.yml, the test job doesn't see the build job's environment). Locally the upload is opt-in.
+const assertSymbolication = env.CI !== undefined || env.SENTRY_DISABLE_AUTO_UPLOAD === 'false';
+
 if (env.SENTRY_DISABLE_AUTO_UPLOAD === undefined) {
   // Auto upload to prod made the CI flaky
   // This can be removed in the future or when mocked server is added
@@ -421,6 +425,7 @@ if (actions.includes('test')) {
             flowPath,
             '--env', `APP_ID=${appId}`,
             '--env', `SENTRY_AUTH_TOKEN=${sentryAuthToken}`,
+            '--env', `ASSERT_SYMBOLICATION=${assertSymbolication}`,
             '--debug-output', 'maestro-logs',
             '--flatten-debug-output',
           ], {
