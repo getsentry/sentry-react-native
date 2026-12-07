@@ -68,7 +68,8 @@ function topInAppFrame(event) {
       return frames[i];
     }
   }
-  return undefined;
+  // Sentry decides `in_app` on the server. Without it, take the frame that threw, which is the test app's.
+  return frames[frames.length - 1];
 }
 
 function processingErrorTypes(event) {
@@ -104,7 +105,7 @@ switch (fetch) {
     }));
     const frame = topInAppFrame(event);
     if (!frame) {
-      throw new Error(`Event ${id} has no in-app exception frame`);
+      throw new Error(`Event ${id} has no exception frame`);
     }
     setOutput({
       filename: frame.filename,
