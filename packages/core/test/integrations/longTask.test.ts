@@ -227,6 +227,34 @@ describe('longTaskIntegration', () => {
       ]);
     });
 
+    it('adds the thread id of the transaction to the long task spans', async () => {
+      setupWithSpans();
+      observer().emitEntries({ startTime: 1_200, duration: 300 });
+
+      startInactiveSpan({
+        name: 'Screen',
+        forceTransaction: true,
+        startTime: at(1_000),
+        attributes: { 'thread.id': '4242' },
+      }).end(at(2_000));
+      const transaction = await sentTransaction();
+
+      expect(longTaskSpans(transaction)).toEqual([
+        expect.objectContaining({ data: expect.objectContaining({ 'thread.id': '4242' }) }),
+      ]);
+    });
+
+    it('does not add a thread id when the transaction has none', async () => {
+      setupWithSpans();
+      observer().emitEntries({ startTime: 1_200, duration: 300 });
+
+      const transaction = await endTransaction(1_000, 2_000);
+
+      expect(longTaskSpans(transaction)).toEqual([
+        expect.objectContaining({ data: expect.not.objectContaining({ 'thread.id': expect.anything() }) }),
+      ]);
+    });
+
     it('adds long tasks that the observer delivers while the transaction is open as child spans', async () => {
       setupWithSpans();
 

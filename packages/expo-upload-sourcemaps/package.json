@@ -1,6 +1,6 @@
 {
   "name": "@sentry/expo-upload-sourcemaps",
-  "version": "8.37.0",
+  "version": "8.38.0",
   "description": "CLI to upload bundles and source maps from Expo builds to Sentry.",
   "homepage": "https://github.com/getsentry/sentry-react-native/tree/main/packages/expo-upload-sourcemaps",
   "repository": {
@@ -28,6 +28,9 @@
   ],
   "dependencies": {
     "@sentry/cli": "3.8.2"
+  },
+  "optionalDependencies": {
+    "sentry": "^4.6.0"
   },
   "peerDependencies": {
     "@expo/env": "*",

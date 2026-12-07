@@ -39,7 +39,8 @@
     "oxlint": "^1.56.0",
     "pmd-bin": "^2.5.0",
     "react-native-version": "^4.0.0",
-    "replace-in-file": "^7.0.1"
+    "replace-in-file": "^7.0.1",
+    "sentry": "^4.6.0"
   },
   "workspaces": [
     "packages/core",
@@ -107,6 +108,8 @@
     "on-headers": "^1.1.0",
     "diff": "^5.2.2",
     "tar": "^7.5.21",
+    "puppeteer-core@npm:21.11.0/ws": "^8.23.0",
+    "appium@npm:3.2.2/ws": "^8.23.0",
     "tmp": "^0.2.4",
     "@expo/cli@npm:0.24.11/picomatch": "^3.0.2",
     "@expo/cli@npm:55.0.15/picomatch": "^4.0.4",

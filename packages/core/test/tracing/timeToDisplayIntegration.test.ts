@@ -14,10 +14,10 @@ const TRACE_ID = 'trace000000000000000000000000000';
 const TRANSACTION_START = 1_700_000_000;
 
 /** Minimal finished transaction event as produced by `@sentry/core` before RN event processors run. */
-function transactionEvent({ end }: { end: number }): Event {
+function transactionEvent({ start = TRANSACTION_START, end }: { start?: number; end: number }): Event {
   return {
     type: 'transaction',
-    start_timestamp: TRANSACTION_START,
+    start_timestamp: start,
     timestamp: end,
     contexts: {
       trace: {
@@ -114,6 +114,46 @@ describe('timeToDisplayIntegration', () => {
       expect(event!.timestamp).toBe(onTimeDraw);
       expect(ttid!.timestamp as number).toBeLessThanOrEqual(event!.timestamp as number);
       expect(event!.measurements?.time_to_initial_display?.value).toBeCloseTo(2000);
+    });
+  });
+
+  describe('after the device slept', () => {
+    const originalPerformance = (globalThis as { performance?: unknown }).performance;
+
+    afterEach(() => {
+      (globalThis as { performance?: unknown }).performance = originalPerformance;
+      jest.restoreAllMocks();
+    });
+
+    it('ends the automatic TTID span when the screen is drawn', async () => {
+      let wallClockMs = TRANSACTION_START * 1000;
+      let performanceNowMs = 5000;
+      jest.spyOn(Date, 'now').mockImplementation(() => wallClockMs);
+      (globalThis as { performance?: unknown }).performance = {
+        now: () => performanceNowMs,
+        timeOrigin: wallClockMs - performanceNowMs,
+      };
+
+      let timestampInSeconds!: () => number;
+      jest.isolateModules(() => {
+        require('../../src/js/utils/performanceclock').forceWallClockTimestamps();
+        timestampInSeconds = require('@sentry/core').timestampInSeconds;
+      });
+
+      // performance.now() stops while the device sleeps.
+      wallClockMs += 107_500;
+      const navigationStart = timestampInSeconds();
+      wallClockMs += 300;
+      performanceNowMs += 300;
+      const nativeDrawWallClock = wallClockMs / 1000;
+      (NATIVE.popTimeToDisplayFor as jest.Mock).mockImplementation((key: string) =>
+        Promise.resolve(key === `ttid-navigation-${ROOT_SPAN_ID}` ? nativeDrawWallClock : null),
+      );
+
+      const event = await processEvent(transactionEvent({ start: navigationStart, end: navigationStart + 1 }));
+
+      expect(findSpan(event, UI_LOAD_INITIAL_DISPLAY)?.status).toBe('ok');
+      expect(event?.measurements?.time_to_initial_display?.value).toBeCloseTo(300);
     });
   });
 });

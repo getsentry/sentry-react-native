@@ -7,8 +7,11 @@ reverse-applied) and with it, rebuilding `packages/core` in between so each APK
 bundles its own JavaScript, then runs the flow in $VERIFY_FLOW on each build
 with the run ids the workflow passes in. Records timings, disk usage and bundle
 checks. After each flow it reads the ids of the error events the app sent from
-the device log; the `outputs` step hands them to the fetch job, one
-comma-separated list per side.
+the device log, and with $VERIFY_TRANSACTIONS set to `true` the ids of its
+transactions too; the `outputs` step hands them to the fetch job, one
+comma-separated list per side and kind. With $VERIFY_LINKS_ONLY set to `true` a
+side needs no event id, and each side's UTC flow start and end are recorded and
+printed in the summary instead, for a person to look its metrics up by hand.
 
 Each subcommand is one workflow step. Results go to $RUNNER_TEMP/verify-pr-spike,
 which the workflow uploads.
@@ -24,6 +27,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 # The `ref` checkout: the code under test. This script comes from main.
@@ -37,6 +41,10 @@ OUT = Path(os.environ["RUNNER_TEMP"]) / "verify-pr-spike"
 RESULTS = OUT / "results.json"
 PATCH = OUT / f"pr{os.environ['VERIFY_PR']}.patch"
 SIDES = ("without", "with")
+# The workflow's `transactions` input: collect transaction ids as evidence.
+TRANSACTIONS = os.environ["VERIFY_TRANSACTIONS"] == "true"
+# The workflow's `links_only` input: the evidence is a metric, read by hand.
+LINKS_ONLY = os.environ["VERIFY_LINKS_ONLY"] == "true"
 CORE = "packages/core"
 CORE_SRC = f"{CORE}/src/"
 # Same exclusions as the skill's patch (SKILL.md step 2).
@@ -65,6 +73,12 @@ SEND_WAIT_SECONDS = 30
 # The sample's beforeSend log line (samples/react-native/src/App.tsx), one per
 # error event the JavaScript SDK sends.
 BEFORE_SEND_EVENT_ID = re.compile(r"'Event beforeSend:', '([0-9a-f]{32})'")
+# The sample's beforeSendTransaction log line, one per transaction the
+# JavaScript SDK sends.
+BEFORE_SEND_TRANSACTION_ID = re.compile(r"'Transaction beforeSend:', '([0-9a-f]{32})'")
+# Transaction ids passed to the fetch job per side, the first ones sent; the
+# fetch job's MAX_TRANSACTIONS. results.json keeps them all.
+MAX_TRANSACTIONS = 10
 
 
 def load():
@@ -234,12 +248,16 @@ def adb(*args, **kwargs):
     return run(["adb", *args], **kwargs)
 
 
-def before_send_event_ids(logcat):
-    """Event ids from the beforeSend log lines, in order, without duplicates."""
-    return list(dict.fromkeys(BEFORE_SEND_EVENT_ID.findall(logcat)))
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def run_side(side, results):
+def logged_ids(pattern, logcat):
+    """Event ids from one kind of beforeSend log line, in order, without duplicates."""
+    return list(dict.fromkeys(pattern.findall(logcat)))
+
+
+def run_side(side: str, results: dict[str, dict[str, object]]) -> int:
     pr = os.environ["VERIFY_PR"]
     # Set by the workflow from github.run_id; the fetch job expects the same.
     run_id = os.environ[f"RUN_ID_{side.upper()}"]
@@ -260,6 +278,8 @@ def run_side(side, results):
         sys.exit(f"adb install did not print Success for {side}")
     adb("logcat", "-c")
 
+    if LINKS_ONLY:
+        record["flow_start_utc"] = utc_now()
     maestro = subprocess.run(
         [
             "maestro", "test",
@@ -273,6 +293,8 @@ def run_side(side, results):
         cwd=run_dir,
         check=False,
     )
+    if LINKS_ONLY:
+        record["flow_end_utc"] = utc_now()
     record["maestro_exit"] = maestro.returncode
     time.sleep(SEND_WAIT_SECONDS)
 
@@ -282,7 +304,9 @@ def run_side(side, results):
     (run_dir / f"{run_id}.logcat").write_text(logcat, encoding="utf-8")
     record["logcat_run_id_lines"] = logcat.count(run_id)
     record["logcat_envelopes_sent"] = logcat.count("Envelope sent successfully")
-    record["event_ids"] = before_send_event_ids(logcat)
+    record["event_ids"] = logged_ids(BEFORE_SEND_EVENT_ID, logcat)
+    if TRANSACTIONS:
+        record["transaction_ids"] = logged_ids(BEFORE_SEND_TRANSACTION_ID, logcat)
     with (run_dir / "screencap.png").open("wb") as png:
         adb("exec-out", "screencap", "-p", stdout=png)
     # An all-black screenshot compresses to a few KB; a real one is much larger.
@@ -293,14 +317,21 @@ def run_side(side, results):
     return maestro.returncode
 
 
-def cmd_run(_args):
+def cmd_run(_args: argparse.Namespace) -> None:
     results = load()
     results["timings"]["emulator_boot"] = round(time.time() - results["marks"]["emulator_start"])
     failures = []
     for side in SIDES:
         if run_side(side, results) != 0:
             failures.append(f"the Maestro flow failed for {side}")
-        if not results["runs"][side]["event_ids"]:
+        # With transactions, each side needs one and error events are optional.
+        # In links-only mode, which the workflow refuses with transactions,
+        # neither is needed.
+        record = results["runs"][side]
+        if TRANSACTIONS:
+            if not record["transaction_ids"]:
+                failures.append(f"no 'Transaction beforeSend:' event id in the device log for {side}")
+        elif not LINKS_ONLY and not record["event_ids"]:
             failures.append(f"no 'Event beforeSend:' event id in the device log for {side}")
         save(results)
     if failures:
@@ -308,20 +339,43 @@ def cmd_run(_args):
 
 
 def cmd_outputs(_args):
-    """Writes each side's event ids as a job output, a comma-separated list."""
+    """Writes each side's error ids, and transaction ids if collected, as job outputs, comma-separated lists."""
     runs = load()["runs"]
     with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
         for side in SIDES:
             fh.write(f"{side}_event_ids={','.join(runs[side]['event_ids'])}\n")
+            if not TRANSACTIONS:
+                continue
+            transaction_ids = runs[side]["transaction_ids"]
+            if len(transaction_ids) > MAX_TRANSACTIONS:
+                print(
+                    f"{side}: {len(transaction_ids)} transaction ids, passing the first "
+                    f"{MAX_TRANSACTIONS}; results.json has them all"
+                )
+            fh.write(f"{side}_transaction_ids={','.join(transaction_ids[:MAX_TRANSACTIONS])}\n")
 
 
-def cmd_summary(_args):
+def cmd_summary(_args: argparse.Namespace) -> None:
     results = load()
     marks = results["marks"]
     if "job_start" in marks:
         results["timings"]["job_total"] = round(time.time() - marks["job_start"])
         save(results)
-    lines = [f"## verify-pr test run for #{os.environ['VERIFY_PR']}", "", "```json", json.dumps(results, indent=2), "```"]
+    lines = [f"## verify-pr test run for #{os.environ['VERIFY_PR']}", ""]
+    if LINKS_ONLY:
+        # A side whose flow didn't start or finish has no time for it.
+        lines += [
+            "Links-only run: nothing was read back from Sentry. Each side's run id and flow time window:",
+            "",
+            "| side | verify.run_id | flow start (UTC) | flow end (UTC) |",
+            "| --- | --- | --- | --- |",
+        ]
+        for side in SIDES:
+            record = results["runs"].get(side, {})
+            row = [record.get(key, "not recorded") for key in ("run_id", "flow_start_utc", "flow_end_utc")]
+            lines.append(f"| {side} | {' | '.join(row)} |")
+        lines.append("")
+    lines += ["```json", json.dumps(results, indent=2), "```"]
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a") as fh:

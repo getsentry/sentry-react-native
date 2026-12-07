@@ -37,10 +37,12 @@ async function processEvent(event: Event, hint: EventHint): Promise<Event> {
   if (event.exception?.values && isErrorLike(hint.originalException)) {
     // originalException is ErrorLike object
     const errorGroup = getExceptionGroup(hint.originalException);
+    const exceptions = event.exception.values;
     for (const [index, error] of errorGroup.entries()) {
       const symbolicatedFrames = await symbolicate(error.stack, getFramesToPop(error));
 
-      symbolicatedFrames && replaceExceptionFramesInException(event.exception.values[index], symbolicatedFrames);
+      symbolicatedFrames &&
+        replaceExceptionFramesInException(exceptions[exceptions.length - 1 - index], symbolicatedFrames);
     }
   } else if (hint.syntheticException && isErrorLike(hint.syntheticException)) {
     // syntheticException is Error object
