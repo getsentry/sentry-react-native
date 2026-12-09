@@ -55,7 +55,7 @@ jobs:
       matrix:
         # 0.87 is the first React Native version with the SwiftPM integration.
         # Bump it together with the `Package.swift` platform requirement.
-        rn-version: ["0.87.1", "0.88.1", "0.89.0-rc.3"]
+        rn-version: ["0.87.1", "0.88.2", "0.89.0-rc.3"]
         build-type: ["dev", "production"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
