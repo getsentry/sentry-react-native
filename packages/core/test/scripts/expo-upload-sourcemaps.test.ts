@@ -283,11 +283,35 @@ console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
         });
       };
 
-      it('uses the sentry package on Node.js 20 and later', () => {
+      it('uses the sentry package on Node.js 22.15 and later', () => {
+        const result = runCopy('22.15.0');
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)[0]?.slice(0, 2)).toEqual(['sourcemap', 'upload']);
+      });
+
+      it('uses the sentry package on Node.js 20 when its SQLite driver is installed', () => {
+        const driverDir = path.join(path.dirname(script), 'node_modules', '@sentry', 'cli-sqlite-wasm');
+        fs.mkdirSync(driverDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(driverDir, 'package.json'),
+          '{ "name": "@sentry/cli-sqlite-wasm", "main": "index.js" }\n',
+        );
+        fs.writeFileSync(path.join(driverDir, 'index.js'), '');
+
         const result = runCopy('20.0.0');
 
         expect(result.status).toBe(0);
         expect(allReceivedArgs(result.stdout)[0]?.slice(0, 2)).toEqual(['sourcemap', 'upload']);
+      });
+
+      it('falls back to the @sentry/cli package before Node.js 22.15 without the SQLite driver', () => {
+        const result = runCopy('22.14.0');
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)).toEqual([
+          ['sourcemaps', 'upload', path.join(outputDir, 'bundle.js'), path.join(outputDir, 'bundle.js.map')],
+        ]);
       });
 
       it('falls back to the @sentry/cli package before Node.js 20', () => {
