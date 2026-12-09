@@ -4,3 +4,7 @@ jsEngine: graaljs
 - runFlow: utils/launchTestAppClear.yml
 - tapOn: "Capture Exception"
 - runFlow: utils/assertEventIdVisible.yml
+- runFlow:
+    when:
+      true: ${ASSERT_SYMBOLICATION == 'true'}
+    file: utils/assertSymbolicated.yml
