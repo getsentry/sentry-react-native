@@ -24,6 +24,9 @@ const path = require('path');
 // TODO(next major): remove the v3 compatibility (`@sentry/cli`, `SENTRY_CLI_MAJOR=3`, the v3 flag translation,
 // and the proxy, log level, CA bundle and plain `.env` mapping). See https://github.com/getsentry/sentry-react-native/issues/7073
 const V4_MIN_NODE_MAJOR = 20;
+// Before Node.js 22.15, which added `node:sqlite`, the v4 CLI needs its optional `@sentry/cli-sqlite-wasm` package.
+// Package managers skip it when they install on a newer Node.js, so a build on an older one can't run v4.
+const V4_BUILTIN_SQLITE_NODE = [22, 15];
 
 const PROPERTIES_TO_ENV = {
   'auth.token': 'SENTRY_AUTH_TOKEN',
@@ -144,13 +147,24 @@ function cliMajorVersion(executable) {
   return match ? Number(match[1]) : undefined;
 }
 
+function hasBuiltinSqlite() {
+  const [major, minor] = nodeVersion();
+  const [minMajor, minMinor] = V4_BUILTIN_SQLITE_NODE;
+  return major > minMajor || (major === minMajor && minor >= minMinor);
+}
+
 /** The `sentry` (v4) CLI, unless this Node.js version can't run it or it isn't installed. */
 function resolveV4Cli() {
   if (nodeVersion()[0] < V4_MIN_NODE_MAJOR) {
     return undefined;
   }
   try {
-    return require('sentry').getPath();
+    const executable = require('sentry').getPath();
+    if (!hasBuiltinSqlite()) {
+      // Throws when the package is missing. The CLI loads it from its own location.
+      require.resolve('@sentry/cli-sqlite-wasm', { paths: [path.dirname(executable)] });
+    }
+    return executable;
   } catch (_e) {
     return undefined;
   }

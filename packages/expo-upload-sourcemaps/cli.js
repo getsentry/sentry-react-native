@@ -17,6 +17,13 @@ function getEnvVar(varname) {
 // TODO(next major): remove the Sentry CLI v3 (`@sentry/cli`) fallback and `uploadWithSentryCliV3`.
 // See https://github.com/getsentry/sentry-react-native/issues/7073
 const SENTRY_CLI_V4_MIN_NODE_MAJOR = 20;
+const SENTRY_CLI_V4_BUILTIN_SQLITE_NODE = [22, 15];
+
+function hasBuiltinSqlite() {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  const [minMajor, minMinor] = SENTRY_CLI_V4_BUILTIN_SQLITE_NODE;
+  return major > minMajor || (major === minMajor && minor >= minMinor);
+}
 
 /** The major version that `executable --version` reports, or `undefined` when it can't tell. */
 function getSentryCliMajorVersion(executable) {
@@ -48,7 +55,14 @@ function resolveSentryCli() {
   let v4Error;
   if (Number(process.versions.node.split('.')[0]) >= SENTRY_CLI_V4_MIN_NODE_MAJOR) {
     try {
-      return { command: [process.execPath, require(resolveFromThisPackage('sentry')).getPath()], major: 4 };
+      const executable = require(resolveFromThisPackage('sentry')).getPath();
+      if (!hasBuiltinSqlite()) {
+        // Before Node.js 22.15, which added `node:sqlite`, v4 needs its optional `@sentry/cli-sqlite-wasm`
+        // package. Package managers skip it when they install on a newer Node.js. The CLI loads it from its
+        // own location, so this throws when v4 can't run here.
+        require.resolve('@sentry/cli-sqlite-wasm', { paths: [path.dirname(executable)] });
+      }
+      return { command: [process.execPath, executable], major: 4 };
     } catch (error) {
       v4Error = error;
     }
@@ -118,6 +132,11 @@ function groupAssets(assetPaths) {
   return groups;
 }
 
+/** Sentry CLI v3 reads its path arguments as glob patterns, so match the glob characters literally. */
+function escapeGlob(filePath) {
+  return filePath.replace(/[[\]*?]/g, character => `[${character}]`);
+}
+
 /** Uploads each bundle and source map pair with Sentry CLI v3, which takes the files, not a directory. */
 function uploadWithSentryCliV3(sentryCliBin, outputDir, env) {
   const files = getAssetPathsSync(outputDir);
@@ -146,7 +165,7 @@ function uploadWithSentryCliV3(sentryCliBin, outputDir, env) {
     if (isHermes) {
       args.push('--debug-id-reference');
     }
-    args.push(...assets);
+    args.push(...assets.map(escapeGlob));
 
     const result = spawnSync(sentryCliBin, args, { env, stdio: 'inherit' });
 

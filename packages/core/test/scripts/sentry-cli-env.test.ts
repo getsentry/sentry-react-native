@@ -192,7 +192,30 @@ describe('sentry-cli-env.js', () => {
       );
     });
 
-    it('uses the sentry package on Node.js 20 and later', () => {
+    /** Adds the SQLite driver that the v4 CLI needs before Node.js 22.15. */
+    const writeSqliteDriver = (): void => {
+      const driverDir = path.join(path.dirname(v4Cli), '..', '@sentry', 'cli-sqlite-wasm');
+      fs.mkdirSync(driverDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(driverDir, 'package.json'),
+        '{ "name": "@sentry/cli-sqlite-wasm", "main": "index.js" }\n',
+      );
+      fs.writeFileSync(path.join(driverDir, 'index.js'), '');
+    };
+
+    it('uses the sentry package on Node.js 22.15 and later', () => {
+      const { output } = runAll(
+        { SENTRY_CLI_EXECUTABLE: '' },
+        { script, nodeArgs: ['-r', writeNodeVersionPreload('22.15.0')] },
+      );
+
+      expect(output.SENTRY_CLI_EXECUTABLE).toBe(v4Cli);
+      expect(output.SENTRY_CLI_MAJOR).toBe('4');
+    });
+
+    it('uses the sentry package on Node.js 20 when its SQLite driver is installed', () => {
+      writeSqliteDriver();
+
       const { output } = runAll(
         { SENTRY_CLI_EXECUTABLE: '' },
         { script, nodeArgs: ['-r', writeNodeVersionPreload('20.0.0')] },
@@ -200,6 +223,15 @@ describe('sentry-cli-env.js', () => {
 
       expect(output.SENTRY_CLI_EXECUTABLE).toBe(v4Cli);
       expect(output.SENTRY_CLI_MAJOR).toBe('4');
+    });
+
+    it('falls back to the @sentry/cli package before Node.js 22.15 without the SQLite driver', () => {
+      const { output } = runAll(
+        { SENTRY_CLI_EXECUTABLE: '' },
+        { script, nodeArgs: ['-r', writeNodeVersionPreload('22.14.0')] },
+      );
+
+      expect(output).toEqual({ SENTRY_CLI_EXECUTABLE: v3Cli, SENTRY_CLI_MAJOR: '3' });
     });
 
     it('falls back to the @sentry/cli package before Node.js 20', () => {
