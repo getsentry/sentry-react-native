@@ -6,7 +6,10 @@ import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.ReadableType;
 import com.facebook.react.common.JavascriptException;
+import io.sentry.DataCollection;
+import io.sentry.HttpBodyType;
 import io.sentry.ILogger;
+import io.sentry.KeyValueCollectionBehavior;
 import io.sentry.ProfileLifecycle;
 import io.sentry.ScreenshotStrategyType;
 import io.sentry.Sentry;
@@ -29,6 +32,7 @@ import io.sentry.react.replay.RNSentryReplayUnmask;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -155,8 +159,10 @@ final class RNSentryStart {
     if (rnOptions.hasKey("attachViewHierarchy")) {
       options.setAttachViewHierarchy(rnOptions.getBoolean("attachViewHierarchy"));
     }
-    if (rnOptions.hasKey("sendDefaultPii")) {
-      options.setSendDefaultPii(rnOptions.getBoolean("sendDefaultPii"));
+    final boolean sendDefaultPii =
+        rnOptions.hasKey("sendDefaultPii") && rnOptions.getBoolean("sendDefaultPii");
+    if (!sendDefaultPii) {
+      applyNoDefaultPiiDataCollection(options.getDataCollection());
     }
     if (rnOptions.hasKey("strictTraceContinuation")) {
       options.setStrictTraceContinuation(rnOptions.getBoolean("strictTraceContinuation"));
@@ -174,12 +180,13 @@ final class RNSentryStart {
     if (rnOptions.hasKey("enableNdk")) {
       options.setEnableNdk(rnOptions.getBoolean("enableNdk"));
     }
-    if (rnOptions.hasKey("enableLogs")) {
-      options.getLogs().setEnabled(rnOptions.getBoolean("enableLogs"));
+    // sentry-java 9 always captures native logs; drop them unless enableLogs is set.
+    if (!rnOptions.hasKey("enableLogs") || !rnOptions.getBoolean("enableLogs")) {
+      options.getLogs().setBeforeSend(logEvent -> null);
     }
-    if (rnOptions.hasKey("enableTombstone")) {
-      options.setTombstoneEnabled(rnOptions.getBoolean("enableTombstone"));
-    }
+    // sentry-java 9 enables tombstones by default; RN keeps them opt-in alongside the NDK.
+    options.setTombstoneEnabled(
+        rnOptions.hasKey("enableTombstone") && rnOptions.getBoolean("enableTombstone"));
     if (rnOptions.hasKey("enableHistoricalTombstoneReporting")) {
       options.setReportHistoricalTombstones(
           rnOptions.getBoolean("enableHistoricalTombstoneReporting"));
@@ -396,6 +403,18 @@ final class RNSentryStart {
   private static boolean isReplayEnabled(SentryReplayOptions replayOptions) {
     return replayOptions.getSessionSampleRate() != null
         || replayOptions.getOnErrorSampleRate() != null;
+  }
+
+  /** Mirrors what sentry-java 8 collected with `sendDefaultPii = false`. */
+  static void applyNoDefaultPiiDataCollection(final @NotNull DataCollection dataCollection) {
+    dataCollection.setUserInfo(false);
+    dataCollection.setDatabaseQueryData(false);
+    dataCollection.setFilePaths(false);
+    dataCollection.setCookies(KeyValueCollectionBehavior.off());
+    dataCollection.setHttpBodies(
+        EnumSet.of(HttpBodyType.OUTGOING_REQUEST, HttpBodyType.INCOMING_RESPONSE));
+    dataCollection.getGraphql().setDocument(false);
+    dataCollection.getGraphql().setVariables(false);
   }
 
   /**

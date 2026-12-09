@@ -57,7 +57,6 @@ import io.sentry.android.core.InternalSentrySdk;
 import io.sentry.android.core.SentryAndroidDateProvider;
 import io.sentry.android.core.SentryAndroidOptions;
 import io.sentry.android.core.SentryFramesDelayResult;
-import io.sentry.android.core.SentryShakeDetector;
 import io.sentry.android.core.ViewHierarchyEventProcessor;
 import io.sentry.android.core.internal.debugmeta.AssetsDebugMetaLoader;
 import io.sentry.android.core.internal.util.SentryFrameMetricsCollector;
@@ -77,6 +76,7 @@ import io.sentry.util.JsonSerializationUtils;
 import io.sentry.util.LoadClass;
 import io.sentry.util.MapObjectReader;
 import io.sentry.vendor.Base64;
+import io.sentry.vendor.seismic.ShakeDetector;
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -161,7 +161,7 @@ public class RNSentryModuleImpl {
   private final @NotNull RNSentryJSHangTracker jsHangTracker;
 
   private static final String ON_SHAKE_EVENT = "rn_sentry_on_shake";
-  private @Nullable SentryShakeDetector shakeDetector;
+  private @Nullable ShakeDetector shakeDetector;
 
   /** Max trace file size in bytes. */
   private long maxTraceFileSize = 5 * 1024 * 1024;
@@ -330,7 +330,7 @@ public class RNSentryModuleImpl {
 
     try { // NOPMD - We don't want to crash in any case
       final ReactApplicationContext context = getReactApplicationContext();
-      shakeDetector = new SentryShakeDetector(logger);
+      shakeDetector = new ShakeDetector(logger);
       shakeDetector.start(
           context,
           () -> {

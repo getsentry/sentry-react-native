@@ -149,7 +149,7 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion safeExtGet('minSdkVersion', 21)
+        minSdkVersion safeExtGet('minSdkVersion', 24)
         targetSdkVersion safeExtGet('targetSdkVersion', 31)
         versionCode 1
         versionName "1.0"
@@ -186,12 +186,14 @@ android {
     }
 }
 
-def sentryAndroidVersion = '8.67.0'
+def sentryAndroidVersion = '9.0.0-alpha.1'
 
 dependencies {
     compileOnly files('libs/replay-stubs.jar')
     implementation 'com.facebook.react:react-native:+'
     api "io.sentry:sentry-android:$sentryAndroidVersion"
+    // sentry-android 9 no longer bundles the NDK; RN needs it for native crashes below API 30.
+    api "io.sentry:sentry-android-ndk:$sentryAndroidVersion"
     debugImplementation "io.sentry:sentry-spotlight:$sentryAndroidVersion"
 
     testImplementation 'junit:junit:4.13.2'
