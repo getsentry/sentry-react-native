@@ -10,10 +10,12 @@
 
 ### Features
 
-- Upload source maps and debug files with the Sentry CLI v4 (npm package `sentry`), and fall back to the Sentry CLI v3 (`@sentry/cli`) where v4 can't run ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+- Upload source maps and debug files with the Sentry CLI v4 (npm package `sentry`) when you set `SENTRY_CLI_V4=1` in the build environment or in `.env.sentry-build-plugin` ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+  - Without it, the SDK keeps using the Sentry CLI v3 (`@sentry/cli`). v4 becomes the default in the next major version.
+  - With `SENTRY_CLI_V4=1`, the SDK still uses v3 where v4 can't run: on Node.js before 20, on Node.js before 22.15 without the `@sentry/cli-sqlite-wasm` package, or when the `sentry` package isn't installed.
   - The SDK passes the `sentry.properties` and `.env` values to the v4 CLI as environment variables, including the `http.proxy_*` and `log.level` keys and the `CURL_CA_BUNDLE` and `SSL_CERT_FILE` CA bundles.
   - The SDK translates the v3 flags `--force-foreground`, `--quiet`, `--silent`, `--allow-failure`, `--wait-for`, `--auth-token`, `--url` and `--header` in `SENTRY_CLI_EXTRA_ARGS`, `SENTRY_CLI_RN_XCODE_EXTRA_ARGS` and `SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS` for v4, and warns. Other v3-only flags fail with v4. See the [v3 migration guide](https://cli.sentry.dev/migrating-from-v3/).
-  - A `SENTRY_CLI_EXECUTABLE` or `cli.executable` that points to a v3 CLI still gets the v3 arguments. On Node.js before 20, or when the `sentry` package isn't installed, the SDK uses the v3 CLI.
+  - A `SENTRY_CLI_EXECUTABLE` or `cli.executable` that points to a v3 CLI still gets the v3 arguments.
   - The v4 CLI doesn't read the `http.verify_ssl`, `http.keepalive`, `http.max_retries` or `dif.*` keys.
   - The v4 CLI uploads in the foreground, so the Xcode build waits for the upload to finish. Uploads still don't wait for Sentry to process them.
   - The v4 CLI uses a self-hosted `url` from `.sentryclirc` only with credentials for that server, otherwise it stops with exit code 13. Its exit codes for other failures also differ from v3.

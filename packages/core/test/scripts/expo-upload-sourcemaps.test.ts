@@ -267,7 +267,7 @@ console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
         createAssets(['bundle.js', 'bundle.js.map']);
       });
 
-      const runCopy = (nodeVersion: string) => {
+      const runCopy = (nodeVersion: string, env: Record<string, string> = { SENTRY_CLI_V4: '1' }) => {
         const preload = path.join(tempDir, 'node-version.js');
         fs.writeFileSync(preload, `Object.defineProperty(process.versions, 'node', { value: '${nodeVersion}' });\n`);
         return spawnSync(process.execPath, ['-r', preload, script, outputDir], {
@@ -278,10 +278,30 @@ console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
             SENTRY_URL: 'https://sentry.io/',
             SENTRY_AUTH_TOKEN: 'test-token',
             SENTRY_CLI_EXECUTABLE: undefined,
+            SENTRY_CLI_V4: undefined,
+            ...env,
           },
           encoding: 'utf8',
         });
       };
+
+      it('uses the @sentry/cli package by default', () => {
+        const result = runCopy('22.15.0', {});
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)).toEqual([
+          ['sourcemaps', 'upload', path.join(outputDir, 'bundle.js'), path.join(outputDir, 'bundle.js.map')],
+        ]);
+      });
+
+      it('falls back to the sentry package when the @sentry/cli package is not installed', () => {
+        fs.rmSync(path.join(path.dirname(script), 'node_modules', '@sentry', 'cli'), { recursive: true });
+
+        const result = runCopy('22.15.0', {});
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)[0]?.slice(0, 2)).toEqual(['sourcemap', 'upload']);
+      });
 
       it('uses the sentry package on Node.js 22.15 and later', () => {
         const result = runCopy('22.15.0');
