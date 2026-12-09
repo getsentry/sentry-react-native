@@ -1,11 +1,13 @@
+/* oxlint-disable eslint(max-lines) -- shrinks when the v3 compatibility is removed, see #7073 */
 /**
  * Picks the Sentry CLI for a native build upload and prints the environment it needs, one `KEY=VALUE` per line.
  *
  * Usage: node sentry-cli-env.js <sentry.properties path> [<.env file path>]
  *
  * It always prints:
- * - `SENTRY_CLI_EXECUTABLE`: `SENTRY_CLI_EXECUTABLE` when set, otherwise the `sentry` (v4) CLI, otherwise the
- *   `@sentry/cli` (v3) CLI.
+ * - `SENTRY_CLI_EXECUTABLE`: `SENTRY_CLI_EXECUTABLE` when set. Otherwise the `@sentry/cli` (v3) CLI, or with
+ *   `SENTRY_CLI_V4=1`, in the environment or the `.env` file, the `sentry` (v4) CLI. Each falls back to the other
+ *   when it can't run or isn't installed.
  * - `SENTRY_CLI_MAJOR`: `3` when that CLI is v3, otherwise `4`. The build steps keep the v3 arguments for v3.
  *
  * For v4, which no longer reads `sentry.properties`, `SENTRY_PROPERTIES` or `.env` files, it also prints their
@@ -27,6 +29,15 @@ const V4_MIN_NODE_MAJOR = 20;
 // Before Node.js 22.15, which added `node:sqlite`, the v4 CLI needs its optional `@sentry/cli-sqlite-wasm` package.
 // Package managers skip it when they install on a newer Node.js, so a build on an older one can't run v4.
 const V4_BUILTIN_SQLITE_NODE = [22, 15];
+
+/**
+ * Whether the build opted in to the v4 CLI with `SENTRY_CLI_V4=1` (or `true`), set in the environment or in the
+ * given `.env` file, such as the `.env.sentry-build-plugin` the Sentry wizard writes.
+ */
+function wantsV4Cli(dotenvFile) {
+  const value = process.env.SENTRY_CLI_V4 ?? readDotenv(dotenvFile).SENTRY_CLI_V4 ?? '';
+  return ['1', 'true'].includes(value.trim().toLowerCase());
+}
 
 const PROPERTIES_TO_ENV = {
   'auth.token': 'SENTRY_AUTH_TOKEN',
@@ -359,10 +370,13 @@ if (override) {
       ? { SENTRY_CLI_EXECUTABLE: override, SENTRY_CLI_MAJOR: '3' }
       : { ...v4Environment(propertiesFile, dotenvFile), SENTRY_CLI_EXECUTABLE: override, SENTRY_CLI_MAJOR: '4' };
 } else {
+  // v3 by default. v4 only with SENTRY_CLI_V4=1, because it doesn't read some v3 settings and flags.
+  const v3Cli = resolveV3Cli();
   const v4Cli = resolveV4Cli();
-  output = v4Cli
-    ? { ...v4Environment(propertiesFile, dotenvFile), SENTRY_CLI_EXECUTABLE: v4Cli, SENTRY_CLI_MAJOR: '4' }
-    : { SENTRY_CLI_EXECUTABLE: resolveV3Cli() || '', SENTRY_CLI_MAJOR: '3' };
+  output =
+    v4Cli && (wantsV4Cli(dotenvFile) || !v3Cli)
+      ? { ...v4Environment(propertiesFile, dotenvFile), SENTRY_CLI_EXECUTABLE: v4Cli, SENTRY_CLI_MAJOR: '4' }
+      : { SENTRY_CLI_EXECUTABLE: v3Cli || '', SENTRY_CLI_MAJOR: '3' };
 }
 
 for (const [key, value] of Object.entries(output)) {

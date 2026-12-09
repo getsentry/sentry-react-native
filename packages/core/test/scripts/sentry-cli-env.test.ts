@@ -14,6 +14,7 @@ const CLEARED_ENV_KEYS = [
   'SENTRY_FORCE_ENV_TOKEN',
   'SENTRY_LOG_LEVEL',
   'SENTRY_LOAD_DOTENV',
+  'SENTRY_CLI_V4',
   'SENTRY_CLI_EXTRA_ARGS',
   'SENTRY_CLI_RN_XCODE_EXTRA_ARGS',
   'SENTRY_CLI_DEBUG_FILES_UPLOAD_EXTRA_ARGS',
@@ -143,8 +144,16 @@ describe('sentry-cli-env.js', () => {
     expect(output).toEqual({});
   });
 
-  it('resolves SENTRY_CLI_EXECUTABLE to the CLI of the sentry package when it is not set', () => {
+  it('resolves SENTRY_CLI_EXECUTABLE to the CLI of the @sentry/cli package when it is not set', () => {
     const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '' });
+
+    expect(output.SENTRY_CLI_EXECUTABLE).toBe(require.resolve('@sentry/cli/bin/sentry-cli'));
+    expect(output.SENTRY_CLI_MAJOR).toBe('3');
+    expect(fs.existsSync(output.SENTRY_CLI_EXECUTABLE)).toBe(true);
+  });
+
+  it('resolves SENTRY_CLI_EXECUTABLE to the CLI of the sentry package with SENTRY_CLI_V4=1', () => {
+    const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '', SENTRY_CLI_V4: '1' });
 
     expect(output.SENTRY_CLI_EXECUTABLE).toBe(require('sentry').getPath());
     expect(output.SENTRY_CLI_MAJOR).toBe('4');
@@ -192,6 +201,44 @@ describe('sentry-cli-env.js', () => {
       );
     });
 
+    it('uses the @sentry/cli package by default', () => {
+      const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '' }, { script });
+
+      expect(output).toEqual({ SENTRY_CLI_EXECUTABLE: v3Cli, SENTRY_CLI_MAJOR: '3' });
+    });
+
+    it('uses the @sentry/cli package with SENTRY_CLI_V4=0', () => {
+      const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '', SENTRY_CLI_V4: '0' }, { script });
+
+      expect(output).toEqual({ SENTRY_CLI_EXECUTABLE: v3Cli, SENTRY_CLI_MAJOR: '3' });
+    });
+
+    it('uses the sentry package with SENTRY_CLI_V4=true in the .env file', () => {
+      fs.writeFileSync(dotenvFile, 'SENTRY_CLI_V4=true\n');
+
+      const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '' }, { script });
+
+      expect(output.SENTRY_CLI_EXECUTABLE).toBe(v4Cli);
+      expect(output.SENTRY_CLI_MAJOR).toBe('4');
+    });
+
+    it('prefers SENTRY_CLI_V4 from the environment over the .env file', () => {
+      fs.writeFileSync(dotenvFile, 'SENTRY_CLI_V4=1\n');
+
+      const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '', SENTRY_CLI_V4: '0' }, { script });
+
+      expect(output).toEqual({ SENTRY_CLI_EXECUTABLE: v3Cli, SENTRY_CLI_MAJOR: '3' });
+    });
+
+    it('falls back to the sentry package when the @sentry/cli package is not installed', () => {
+      fs.rmSync(path.join(path.dirname(v4Cli), '..', '@sentry', 'cli'), { recursive: true });
+
+      const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '' }, { script });
+
+      expect(output.SENTRY_CLI_EXECUTABLE).toBe(v4Cli);
+      expect(output.SENTRY_CLI_MAJOR).toBe('4');
+    });
+
     /** Adds the SQLite driver that the v4 CLI needs before Node.js 22.15. */
     const writeSqliteDriver = (): void => {
       const driverDir = path.join(path.dirname(v4Cli), '..', '@sentry', 'cli-sqlite-wasm');
@@ -205,7 +252,7 @@ describe('sentry-cli-env.js', () => {
 
     it('uses the sentry package on Node.js 22.15 and later', () => {
       const { output } = runAll(
-        { SENTRY_CLI_EXECUTABLE: '' },
+        { SENTRY_CLI_EXECUTABLE: '', SENTRY_CLI_V4: '1' },
         { script, nodeArgs: ['-r', writeNodeVersionPreload('22.15.0')] },
       );
 
@@ -217,7 +264,7 @@ describe('sentry-cli-env.js', () => {
       writeSqliteDriver();
 
       const { output } = runAll(
-        { SENTRY_CLI_EXECUTABLE: '' },
+        { SENTRY_CLI_EXECUTABLE: '', SENTRY_CLI_V4: '1' },
         { script, nodeArgs: ['-r', writeNodeVersionPreload('20.0.0')] },
       );
 
@@ -227,7 +274,7 @@ describe('sentry-cli-env.js', () => {
 
     it('falls back to the @sentry/cli package before Node.js 22.15 without the SQLite driver', () => {
       const { output } = runAll(
-        { SENTRY_CLI_EXECUTABLE: '' },
+        { SENTRY_CLI_EXECUTABLE: '', SENTRY_CLI_V4: '1' },
         { script, nodeArgs: ['-r', writeNodeVersionPreload('22.14.0')] },
       );
 
@@ -238,7 +285,7 @@ describe('sentry-cli-env.js', () => {
       fs.writeFileSync(propertiesFile, 'auth.token=sntrys_token\n');
 
       const { output } = runAll(
-        { SENTRY_CLI_EXECUTABLE: '' },
+        { SENTRY_CLI_EXECUTABLE: '', SENTRY_CLI_V4: '1' },
         { script, nodeArgs: ['-r', writeNodeVersionPreload('18.20.0')] },
       );
 
@@ -248,7 +295,7 @@ describe('sentry-cli-env.js', () => {
     it('falls back to the @sentry/cli package when the sentry package is not installed', () => {
       fs.rmSync(path.dirname(v4Cli), { recursive: true });
 
-      const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '' }, { script });
+      const { output } = runAll({ SENTRY_CLI_EXECUTABLE: '', SENTRY_CLI_V4: '1' }, { script });
 
       expect(output).toEqual({ SENTRY_CLI_EXECUTABLE: v3Cli, SENTRY_CLI_MAJOR: '3' });
     });
