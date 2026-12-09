@@ -19,6 +19,8 @@ run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metr
 # inline below. It is the only job that gets SENTRY_AUTH_TOKEN. It checks each
 # event id against a fixed pattern before any request, builds the run ids
 # itself from github.run_id, and refuses any event whose verify.run_id differs.
+# For each error event it keeps the exception, the kept tags and processing
+# errors, and the level, message, fingerprint, contexts and breadcrumbs.
 #
 # Fetch-only mode: with `fetch_run_id` set, the build job is skipped and the
 # fetch job reads the error events given in `fetch_without_ids` and
@@ -433,6 +435,10 @@ jobs:
           )
           # The transaction's own span and its trace id, from contexts.trace.
           TRACE_FIELDS = ("op", "status", "span_id", "trace_id", "data")
+          # Each breadcrumb's fields under comparison, as Sentry stored them.
+          BREADCRUMB_FIELDS = ("type", "category", "level", "message", "data", "timestamp")
+          # The event's message, from logentry.
+          LOGENTRY_FIELDS = ("formatted", "message", "params")
           # Statuses no retry can change. A 404 is retried: the event may not be stored yet.
           FINAL_STATUSES = (400, 401, 403)
           # The token may be refused on the detail endpoint; /json/ has accepted it so far.
@@ -580,6 +586,20 @@ jobs:
               ]
 
 
+          def logentry(raw):
+              """The event's message as Sentry stored it, or None when it has none."""
+              entry = raw.get("logentry")
+              if not isinstance(entry, dict):
+                  return None
+              return {field: entry.get(field) for field in LOGENTRY_FIELDS}
+
+
+          def breadcrumbs(raw):
+              """Each breadcrumb's fields, as Sentry stored them, in stored order."""
+              values = (raw.get("breadcrumbs") or {}).get("values") or []
+              return [{field: crumb.get(field) for field in BREADCRUMB_FIELDS} for crumb in values]
+
+
           def check_run_id(tags, event_id, run_id, endpoint):
               if tags.get("verify.run_id") != run_id:
                   raise RuntimeError(f"{event_id}: refused, verify.run_id from {endpoint} is not {run_id}")
@@ -617,7 +637,11 @@ jobs:
 
 
           def summarize(event_id, run_id, raw, detail_status, detail):
-              """An error event's fields under comparison, after checking both responses are this run's."""
+              """An error event's fields under comparison, after checking both responses are this run's.
+
+              Besides the exception: the level, the message (logentry), the fingerprint, the
+              contexts and the breadcrumbs, all from /json/ as Sentry stored them.
+              """
               tags = checked_raw_tags(event_id, run_id, raw)
               exceptions = (raw.get("exception") or {}).get("values") or []
               summary = {
@@ -628,12 +652,22 @@ jobs:
                   # one the issue is titled after.
                   "exception_type": exceptions[-1].get("type") if exceptions else None,
                   "exceptions": exception_frames(exceptions),
+                  "level": raw.get("level"),
+                  "logentry": logentry(raw),
+                  "fingerprint": raw.get("fingerprint"),
+                  "contexts": raw.get("contexts"),
+                  "breadcrumbs": breadcrumbs(raw),
               }
               source = {
                   "event_id": JSON_ENDPOINT,
                   "platform": JSON_ENDPOINT,
                   "exception_type": JSON_ENDPOINT,
                   "exceptions": JSON_ENDPOINT,
+                  "level": JSON_ENDPOINT,
+                  "logentry": JSON_ENDPOINT,
+                  "fingerprint": JSON_ENDPOINT,
+                  "contexts": JSON_ENDPOINT,
+                  "breadcrumbs": JSON_ENDPOINT,
               }
               return add_tags_and_errors(summary, source, event_id, run_id, tags, raw, detail)
 
