@@ -22,6 +22,7 @@
 
 ### Fixes
 
+- Upload the source maps of Expo Router routes with brackets in their file name, like `[...path]+api.js`, when `sentry-expo-upload-sourcemaps` runs the Sentry CLI v3 ([#7195](https://github.com/getsentry/sentry-react-native/pull/7195))
 - Fix the iOS Release build failing in hoisted monorepos because `sentry-xcode.sh` looked for React Native in `../node_modules` ([#7182](https://github.com/getsentry/sentry-react-native/pull/7182))
 - Keep the original exception as the main one when it has linked errors, so the `cause` no longer becomes the issue title ([#7179](https://github.com/getsentry/sentry-react-native/pull/7179))
   - Errors with a linked cause may group into new issues after upgrading

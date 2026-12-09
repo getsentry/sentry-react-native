@@ -249,6 +249,26 @@ console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
       expect(result.stdout).toContain('Uploaded bundles and sourcemaps to Sentry successfully');
     });
 
+    it('escapes glob characters in the paths, so Expo Router dynamic routes are uploaded', () => {
+      createAssets(['[...path]+api.js', '[...path]+api.js.map', 'a*b?.js', 'a*b?.js.map']);
+      const v3Cli = writeMockCli(path.join(tempDir, 'sentry-cli'), 'sentry-cli 3.8.2');
+
+      const result = runScript({ SENTRY_CLI_EXECUTABLE: v3Cli });
+
+      expect(result.exitCode).toBe(0);
+      expect(allReceivedArgs(result.stdout)).toEqual(
+        expect.arrayContaining([
+          [
+            'sourcemaps',
+            'upload',
+            path.join(outputDir, '[[]...path[]]+api.js'),
+            path.join(outputDir, '[[]...path[]]+api.js.map'),
+          ],
+          ['sourcemaps', 'upload', path.join(outputDir, 'a[*]b[?].js'), path.join(outputDir, 'a[*]b[?].js.map')],
+        ]),
+      );
+    });
+
     describe('without SENTRY_CLI_EXECUTABLE', () => {
       let script: string;
 
