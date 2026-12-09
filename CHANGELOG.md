@@ -18,18 +18,21 @@
   - The v4 CLI uploads in the foreground, so the Xcode build waits for the upload to finish. Uploads still don't wait for Sentry to process them.
   - The v4 CLI uses a self-hosted `url` from `.sentryclirc` only with credentials for that server, otherwise it stops with exit code 13. Its exit codes for other failures also differ from v3.
   - The v4 CLI sends usage and error telemetry about itself to Sentry. Set `SENTRY_CLI_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` in the build environment to opt out.
+- Show the JS profile of the `ui.long-task` spans of `longTaskIntegration` when UI profiling runs ([#7169](https://github.com/getsentry/sentry-react-native/pull/7169))
 
 ### Fixes
 
+- Fix the source maps of Expo Router server bundles (API routes, server rendering) being off by one line ([#7196](https://github.com/getsentry/sentry-react-native/pull/7196))
+- Upload the source maps of Expo Router routes with brackets in their file name, like `[...path]+api.js`, when `sentry-expo-upload-sourcemaps` runs the Sentry CLI v3 ([#7195](https://github.com/getsentry/sentry-react-native/pull/7195))
 - Fix the iOS Release build failing in hoisted monorepos because `sentry-xcode.sh` looked for React Native in `../node_modules` ([#7182](https://github.com/getsentry/sentry-react-native/pull/7182))
 - Keep the original exception as the main one when it has linked errors, so the `cause` no longer becomes the issue title ([#7179](https://github.com/getsentry/sentry-react-native/pull/7179))
   - Errors with a linked cause may group into new issues after upgrading
 
 ### Dependencies
 
-- Bump CLI from v3.8.2 to v4.6.0 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7180](https://github.com/getsentry/sentry-react-native/pull/7180), [#7186](https://github.com/getsentry/sentry-react-native/pull/7186))
+- Bump CLI from v3.8.2 to v4.7.0 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7180](https://github.com/getsentry/sentry-react-native/pull/7180), [#7186](https://github.com/getsentry/sentry-react-native/pull/7186), [#7197](https://github.com/getsentry/sentry-react-native/pull/7197))
   - [changelog](https://github.com/getsentry/toolkit/releases/tag/cli%404.0.0)
-  - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.6.0)
+  - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.7.0)
 
 ## 8.38.0
 

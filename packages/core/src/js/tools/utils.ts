@@ -195,6 +195,55 @@ export function prependModule(
 }
 
 /**
+ * Whether the graph is bundled for an Expo server environment (API routes, server rendering, RSC).
+ */
+export function isServerEnvironment(graph: ReadOnlyGraph<MixedOutput>): boolean {
+  const environment = graph.transformOptions?.customTransformOptions?.environment;
+  return environment === 'node' || environment === 'react-server';
+}
+
+/**
+ * Appends the code to the last line of the prelude module, without adding a line to the bundle.
+ *
+ * Expo CLI builds the source maps of server bundles in a second pass from its own list of modules,
+ * which doesn't include the modules added by serializer plugins. A new premodule would shift the
+ * bundle by one line relative to that map, code on an existing line doesn't.
+ *
+ * The premodules are shared with Metro's revision, so the prelude is copied, never mutated.
+ *
+ * Returns `undefined` if there is no prelude module to append to.
+ */
+export function appendToPreludeModule(
+  modules: readonly Module<MixedOutput>[],
+  code: string,
+): Module<MixedOutput>[] | undefined {
+  const preludeIndex = modules.findIndex(module => module.path === PRELUDE_MODULE_PATH);
+  const prelude = modules[preludeIndex];
+  const preludeOutput = prelude?.output[0];
+  const preludeData = preludeOutput?.data as { code?: unknown } | undefined;
+  const preludeCode = preludeData?.code;
+  if (!prelude || !preludeOutput || typeof preludeCode !== 'string') {
+    return undefined;
+  }
+
+  if (preludeCode.includes(code)) {
+    return [...modules];
+  }
+
+  // Keep any trailing line break last, so the appended code can't start a new line.
+  const preludeBody = preludeCode.trimEnd();
+  const newCode = `${preludeBody}${code}${preludeCode.slice(preludeBody.length)}`;
+
+  const modifiedModules = [...modules];
+  modifiedModules[preludeIndex] = {
+    ...prelude,
+    getSource: () => Buffer.from(newCode),
+    output: [{ ...preludeOutput, data: { ...preludeData, code: newCode } }, ...prelude.output.slice(1)],
+  };
+  return modifiedModules;
+}
+
+/**
  * Creates a virtual JS module with the given path and code.
  */
 export function createVirtualJSModule(
