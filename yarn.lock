@@ -7712,6 +7712,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@sentry/cli-sqlite-wasm@npm:0.8.59":
+  version: 0.8.59
+  resolution: "@sentry/cli-sqlite-wasm@npm:0.8.59"
+  dependencies:
+    node-sqlite3-wasm: "npm:0.8.59"
+  checksum: 10c0/0247753bf05d1fedd5f56ce6bbadb2241cd6f52cdae1bac0210cd06b72360142b6216ed5013006daf7266e950a480db8667fd4bfe63872cf3d262a41e7b6058d
+  languageName: node
+  linkType: hard
+
 "@sentry/cli-win32-arm64@npm:2.58.6":
   version: 2.58.6
   resolution: "@sentry/cli-win32-arm64@npm:2.58.6"
@@ -7870,7 +7879,7 @@ __metadata:
   resolution: "@sentry/expo-upload-sourcemaps@workspace:packages/expo-upload-sourcemaps"
   dependencies:
     "@sentry/cli": "npm:3.8.2"
-    sentry: "npm:^4.6.0"
+    sentry: "npm:^4.7.0"
   peerDependencies:
     "@expo/env": "*"
     dotenv: "*"
@@ -8005,7 +8014,7 @@ __metadata:
     react-native: "npm:0.88.2"
     react-test-renderer: "npm:19.3.0"
     rimraf: "npm:^4.1.1"
-    sentry: "npm:^4.6.0"
+    sentry: "npm:^4.7.0"
     ts-jest: "npm:^29.3.1"
     typescript: "npm:~5.9.3"
     uglify-js: "npm:^3.17.4"
@@ -20726,6 +20735,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"node-sqlite3-wasm@npm:0.8.59":
+  version: 0.8.59
+  resolution: "node-sqlite3-wasm@npm:0.8.59"
+  checksum: 10c0/8eb37af14fff0d661d9c3f6a09af69d5905321338860f027db79cd3aac766b4d2d8a36f9871c34bcf2a19a5fb32c0402e0abf8505696c7ad6993b26e88029200
+  languageName: node
+  linkType: hard
+
 "node-stream-zip@npm:^1.9.1":
   version: 1.15.0
   resolution: "node-stream-zip@npm:1.15.0"
@@ -25061,16 +25077,21 @@ __metadata:
     pmd-bin: "npm:^2.5.0"
     react-native-version: "npm:^4.0.0"
     replace-in-file: "npm:^7.0.1"
-    sentry: "npm:^4.6.0"
+    sentry: "npm:^4.7.0"
   languageName: unknown
   linkType: soft
 
-"sentry@npm:^4.6.0":
-  version: 4.6.0
-  resolution: "sentry@npm:4.6.0"
+"sentry@npm:^4.7.0":
+  version: 4.7.0
+  resolution: "sentry@npm:4.7.0"
+  dependencies:
+    "@sentry/cli-sqlite-wasm": "npm:0.8.59"
+  dependenciesMeta:
+    "@sentry/cli-sqlite-wasm":
+      optional: true
   bin:
     sentry: dist/bin.cjs
-  checksum: 10c0/330cc6d9fe0abb9b4e8311943b751bec98bef923fe20ed801f6e686e596d23ad35cc03558d06c35fca820f69e1aa736ab56915db7425ace1e979a4bba9d903b2
+  checksum: 10c0/aa4491905f82a9936da6f8ad631fc0ffa154fc30207952929aea791d567d567d4b109476628c143b22f76fb265bd47ce50b61c9cf7a4aa82774884edb814876b
   languageName: node
   linkType: hard
 
