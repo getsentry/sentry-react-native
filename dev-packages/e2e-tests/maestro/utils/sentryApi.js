@@ -58,17 +58,20 @@ function fetchFromSentry(url, incomplete) {
   }
 };
 
-function topInAppFrame(event) {
+// The test screen that throws. Its frame is picked by path, not by `in_app`, which the server decides.
+const TEST_SCREEN_FILE = 'EndToEndTests';
+
+function testScreenFrame(event) {
   const exceptions = (event.exception && event.exception.values) || [];
   const exception = exceptions[exceptions.length - 1];
   const frames = (exception && exception.stacktrace && exception.stacktrace.frames) || [];
   // Frames are ordered from the oldest call to the newest.
   for (let i = frames.length - 1; i >= 0; i--) {
-    if (frames[i].in_app) {
+    if (`${frames[i].abs_path || ''} ${frames[i].filename || ''}`.includes(TEST_SCREEN_FILE)) {
       return frames[i];
     }
   }
-  // Sentry decides `in_app` on the server. Without it, take the frame that threw, which is the test app's.
+  // Not symbolicated, so no frame names the test screen: take the newest frame, and the assertions report why.
   return frames[frames.length - 1];
 }
 
@@ -78,7 +81,7 @@ function processingErrorTypes(event) {
 
 function isSymbolicationPending(body) {
   const event = json(body);
-  const frame = topInAppFrame(event);
+  const frame = testScreenFrame(event);
   const hasSourceMapError = processingErrorTypes(event).some((type) => SOURCE_MAP_ERRORS.includes(type));
   return !hasSourceMapError && !(frame && frame.context_line);
 }
@@ -98,12 +101,12 @@ switch (fetch) {
     break;
   }
   case 'symbolicatedFrame': {
-    // Describes the top in-app frame of the exception as Sentry stored it, for assertSymbolicated.yml.
+    // Describes the test screen's frame of the exception as Sentry stored it, for assertSymbolicated.yml.
     const event = json(fetchFromSentry(`${baseUrl}/events/${id}/json/`, {
       isIncomplete: isSymbolicationPending,
       retryCount: SYMBOLICATION_RETRY_COUNT,
     }));
-    const frame = topInAppFrame(event);
+    const frame = testScreenFrame(event);
     if (!frame) {
       throw new Error(`Event ${id} has no exception frame`);
     }

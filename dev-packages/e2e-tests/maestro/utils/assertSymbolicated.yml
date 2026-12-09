@@ -1,7 +1,7 @@
 appId: ${APP_ID}
 jsEngine: graaljs
 ---
-# Asserts that Sentry symbolicated the top in-app frame of the event shown in the app.
+# Asserts that Sentry symbolicated the test screen's frame of the event shown in the app.
 # Needs a build that uploaded its source maps, see ASSERT_SYMBOLICATION in cli.mjs.
 - copyTextFrom:
     id: "eventId"
