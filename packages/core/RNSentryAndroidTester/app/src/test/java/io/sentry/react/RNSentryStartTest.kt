@@ -6,8 +6,10 @@ import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.common.JavascriptException
 import io.sentry.Breadcrumb
 import io.sentry.ILogger
+import io.sentry.KeyValueCollectionBehavior
 import io.sentry.ReplayController
 import io.sentry.SentryEvent
+import io.sentry.SentryLogEvent
 import io.sentry.android.core.CurrentActivityHolder
 import io.sentry.android.core.SentryAndroidOptions
 import io.sentry.android.core.internal.util.ScreenshotMasking
@@ -321,35 +323,77 @@ class RNSentryStartTest {
     }
 
     @Test
-    fun `when enableLogs is true, logs are enabled`() {
+    fun `when enableLogs is true, native logs are not dropped`() {
         val rnOptions = JavaOnlyMap.of("enableLogs", true)
         val options = SentryAndroidOptions()
 
         RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
 
-        assertTrue("Logs should be enabled", options.logs.isEnabled)
+        assertNull("Logs beforeSend should not be set", options.logs.beforeSend)
     }
 
     @Test
-    fun `when enableLogs is false, logs are disabled`() {
+    fun `when enableLogs is false, native logs are dropped`() {
         val rnOptions = JavaOnlyMap.of("enableLogs", false)
         val options = SentryAndroidOptions()
-        options.logs.isEnabled = true
 
         RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
 
-        assertFalse("Logs should be disabled", options.logs.isEnabled)
+        assertNull(options.logs.beforeSend!!.execute(mock(SentryLogEvent::class.java)))
     }
 
     @Test
-    fun `when enableLogs is not set, logs remain at the native default`() {
+    fun `when enableLogs is not set, native logs are dropped`() {
         val rnOptions = JavaOnlyMap()
         val options = SentryAndroidOptions()
-        val defaultValue = options.logs.isEnabled
 
         RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
 
-        assertEquals("Logs should remain at the native default", defaultValue, options.logs.isEnabled)
+        assertNull(options.logs.beforeSend!!.execute(mock(SentryLogEvent::class.java)))
+    }
+
+    @Test
+    fun `when sendDefaultPii is true, data collection keeps the native defaults`() {
+        val rnOptions = JavaOnlyMap.of("sendDefaultPii", true)
+        val options = SentryAndroidOptions()
+
+        RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
+
+        assertFalse(options.dataCollection.isExplicitlyConfigured)
+    }
+
+    @Test
+    fun `when sendDefaultPii is false, PII data collection is disabled`() {
+        val rnOptions = JavaOnlyMap.of("sendDefaultPii", false)
+        val options = SentryAndroidOptions()
+
+        RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
+
+        assertNoDefaultPiiDataCollection(options)
+    }
+
+    @Test
+    fun `when sendDefaultPii is not set, PII data collection is disabled`() {
+        val rnOptions = JavaOnlyMap()
+        val options = SentryAndroidOptions()
+
+        RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
+
+        assertNoDefaultPiiDataCollection(options)
+    }
+
+    private fun assertNoDefaultPiiDataCollection(options: SentryAndroidOptions) {
+        val resolver = options.dataCollectionResolver
+        assertFalse(resolver.isUserInfo)
+        assertFalse(resolver.isDatabaseQueryData)
+        assertFalse(resolver.isFilePaths)
+        assertFalse(resolver.isGraphqlDocument)
+        assertFalse(resolver.isGraphqlVariables)
+        assertEquals(KeyValueCollectionBehavior.off(), resolver.cookies)
+        assertFalse(resolver.isIncomingRequestBody)
+        assertFalse(resolver.isOutgoingResponseBody)
+        assertTrue(resolver.isOutgoingRequestBody)
+        assertTrue(resolver.isIncomingResponseBody)
     }
 
     @Test

@@ -15,7 +15,7 @@ import com.facebook.react.uimanager.events.EventDispatcherListener;
 import io.sentry.ILogger;
 import io.sentry.SentryLevel;
 import io.sentry.android.core.BuildInfoProvider;
-import io.sentry.android.core.internal.util.FirstDrawDoneListener;
+import io.sentry.vendor.firebase.FirstDrawDoneListener;
 import java.util.HashMap;
 import java.util.Map;
 import org.jetbrains.annotations.NotNull;

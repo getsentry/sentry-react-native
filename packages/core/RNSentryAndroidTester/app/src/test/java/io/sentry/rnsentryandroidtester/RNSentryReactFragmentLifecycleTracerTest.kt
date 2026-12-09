@@ -12,8 +12,8 @@ import com.swmansion.rnscreens.ScreenStackFragment
 import com.swmansion.rnscreens.events.ScreenAppearEvent
 import io.sentry.ILogger
 import io.sentry.android.core.BuildInfoProvider
-import io.sentry.android.core.internal.util.FirstDrawDoneListener
 import io.sentry.react.RNSentryReactFragmentLifecycleTracer
+import io.sentry.vendor.firebase.FirstDrawDoneListener
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
