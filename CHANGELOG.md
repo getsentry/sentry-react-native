@@ -10,7 +10,7 @@
 
 ### Features
 
-- Upload source maps and debug files with the Sentry CLI v4 (npm package `sentry`) when you set `SENTRY_CLI_V4=1` in the build environment or in `.env.sentry-build-plugin` ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177))
+- Upload source maps and debug files with the Sentry CLI v4 (npm package `sentry`) when you set `SENTRY_CLI_V4=1` in the build environment or in `.env.sentry-build-plugin` ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7199](https://github.com/getsentry/sentry-react-native/pull/7199))
   - Without it, the SDK keeps using the Sentry CLI v3 (`@sentry/cli`). v4 becomes the default in the next major version.
   - With `SENTRY_CLI_V4=1`, the SDK still uses v3 where v4 can't run: on Node.js before 20, on Node.js before 22.15 without the `@sentry/cli-sqlite-wasm` package, or when the `sentry` package isn't installed.
   - The SDK passes the `sentry.properties` and `.env` values to the v4 CLI as environment variables, including the `http.proxy_*` and `log.level` keys and the `CURL_CA_BUNDLE` and `SSL_CERT_FILE` CA bundles.
