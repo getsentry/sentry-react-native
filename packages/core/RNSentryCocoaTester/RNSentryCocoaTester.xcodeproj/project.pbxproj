@@ -7,9 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		03B26FDC6BB58ACBB2529D8E /* RNSentryJSHangTrackerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ABE44D72B4F98081D9C182F /* RNSentryJSHangTrackerTests.m */; };
 		00C7702ED388EA0682DBCC48 /* RNSentryStartInvalidOptionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26C9B2501FF3EBD8B91BA6C1 /* RNSentryStartInvalidOptionsTests.swift */; };
+		03B26FDC6BB58ACBB2529D8E /* RNSentryJSHangTrackerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 0ABE44D72B4F98081D9C182F /* RNSentryJSHangTrackerTests.m */; };
 		2639D71D3BD04F17B0BAC987 /* RNSentryTurboModulePerfControllerTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = E795057A6D534A80A9D06356 /* RNSentryTurboModulePerfControllerTests.mm */; };
+		303B9942F20D4AA8989C518C /* RNSentryFeatureFlagsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 627A37177D34167B5F70BB79 /* RNSentryFeatureFlagsTests.m */; };
 		332D33472CDBDBB600547D76 /* RNSentryReplayOptionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 332D33462CDBDBB600547D76 /* RNSentryReplayOptionsTests.swift */; };
 		3339C4812D6625570088EB3A /* RNSentryUserTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 3339C4802D6625570088EB3A /* RNSentryUserTests.m */; };
 		3339C4832D6625570088EB3A /* RNSentryReplayControlTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 3339C4822D6625570088EB3A /* RNSentryReplayControlTests.m */; };
@@ -70,12 +71,13 @@
 		33DEDFEF2D9185E3006066E4 /* RNSentryTimeToDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RNSentryTimeToDisplayTests.swift; sourceTree = "<group>"; };
 		33F58ACE2977037D008F60EB /* RNSentryScreenshotSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RNSentryScreenshotSourceTests.swift; sourceTree = "<group>"; };
 		33F58ACF2977037D008F60EA /* RNSentryTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = RNSentryTests.m; sourceTree = "<group>"; };
-		6C460E16960E3309F7396CCF /* RNSentryJSHangTracker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = RNSentryJSHangTracker.h; path = ../ios/RNSentryJSHangTracker.h; sourceTree = SOURCE_ROOT; };
-		CCD339BBC5ECC684CED30588 /* RNSentryJSHangTracker+Test.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "RNSentryJSHangTracker+Test.h"; sourceTree = "<group>"; };
 		3E3742693F7643C2ADE1BDF2 /* RNSentryUriValidationTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RNSentryUriValidationTests.m; sourceTree = "<group>"; };
+		627A37177D34167B5F70BB79 /* RNSentryFeatureFlagsTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = RNSentryFeatureFlagsTests.m; sourceTree = "<group>"; };
 		650CB718ACFBD05609BF2126 /* libPods-RNSentryCocoaTesterTests.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-RNSentryCocoaTesterTests.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		6C460E16960E3309F7396CCF /* RNSentryJSHangTracker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = RNSentryJSHangTracker.h; path = ../ios/RNSentryJSHangTracker.h; sourceTree = SOURCE_ROOT; };
 		864F5BFD9CFDA4502ADAE72E /* RNSentrySDKStartInvalidOptionsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RNSentrySDKStartInvalidOptionsTests.swift; sourceTree = "<group>"; };
 		86D9F9203267B4E18938575D /* RNSentrySetTagTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = RNSentrySetTagTests.m; sourceTree = "<group>"; };
+		CCD339BBC5ECC684CED30588 /* RNSentryJSHangTracker+Test.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "RNSentryJSHangTracker+Test.h"; sourceTree = "<group>"; };
 		E2321E7CFA55AB617247098E /* Pods-RNSentryCocoaTesterTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RNSentryCocoaTesterTests.debug.xcconfig"; path = "Target Support Files/Pods-RNSentryCocoaTesterTests/Pods-RNSentryCocoaTesterTests.debug.xcconfig"; sourceTree = "<group>"; };
 		E795057A6D534A80A9D06356 /* RNSentryTurboModulePerfControllerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = RNSentryTurboModulePerfControllerTests.mm; sourceTree = "<group>"; };
 		F48F26542EA2A481008A185E /* RNSentryEmitNewFrameEvent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = RNSentryEmitNewFrameEvent.h; path = ../ios/RNSentryEmitNewFrameEvent.h; sourceTree = SOURCE_ROOT; };
@@ -153,6 +155,7 @@
 				339C6C3B2D3EB23B00CA72ED /* RNSentryStartTests.swift */,
 				339C6C412D3FD39500CA72ED /* RNSentryStartFromFileTests.swift */,
 				86D9F9203267B4E18938575D /* RNSentrySetTagTests.m */,
+				627A37177D34167B5F70BB79 /* RNSentryFeatureFlagsTests.m */,
 			);
 			path = RNSentryCocoaTesterTests;
 			sourceTree = "<group>";
@@ -340,6 +343,7 @@
 				339C6C3C2D3EB25100CA72ED /* RNSentryStartTests.swift in Sources */,
 				339C6C422D3FD3AE00CA72ED /* RNSentryStartFromFileTests.swift in Sources */,
 				80CA3ED3E1A1904A5B4C3BBA /* RNSentrySetTagTests.m in Sources */,
+				303B9942F20D4AA8989C518C /* RNSentryFeatureFlagsTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

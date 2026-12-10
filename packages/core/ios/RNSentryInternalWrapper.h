@@ -35,6 +35,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (void)addFeatureFlag:(NSString *)name value:(BOOL)value;
 
++ (void)clearFeatureFlags;
+
 // MARK: - App start and frames
 
 @property (class, readonly, nullable) NSDictionary<NSString *, id> *appStartMeasurementWithSpans;

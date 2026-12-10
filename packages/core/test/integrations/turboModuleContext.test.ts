@@ -167,6 +167,7 @@ describe('turboModuleContextIntegration', () => {
           'removeContext',
           'setTag',
           'addFeatureFlag',
+          'clearFeatureFlags',
           'setExtra',
           'setUser',
           'addBreadcrumb',

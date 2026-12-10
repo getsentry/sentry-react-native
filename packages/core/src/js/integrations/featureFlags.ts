@@ -1,7 +1,22 @@
-import { featureFlagsIntegration as jsFeatureFlagsIntegration, type FeatureFlagsIntegration } from '@sentry/browser';
-import { debug } from '@sentry/core';
+import {
+  featureFlagsIntegration as jsFeatureFlagsIntegration,
+  type FeatureFlagsIntegration as JsFeatureFlagsIntegration,
+} from '@sentry/browser';
+import { debug, getCurrentScope } from '@sentry/core';
 
 import { NATIVE } from '../wrapper';
+
+/**
+ * The React Native feature flags integration.
+ */
+export interface FeatureFlagsIntegration extends JsFeatureFlagsIntegration {
+  /**
+   * Removes all feature flag evaluations from the current scope, on the
+   * JavaScript layer and in the native SDKs. Use it when the set of flags
+   * changes, for example after a user switches accounts.
+   */
+  clearFeatureFlags(): void;
+}
 
 /**
  * Sentry integration for buffering feature flag evaluations and capturing them
@@ -26,6 +41,8 @@ import { NATIVE } from '../wrapper';
  * const flagsIntegration = Sentry.getClient()?.getIntegrationByName<FeatureFlagsIntegration>('FeatureFlags');
  * if (flagsIntegration) {
  *   flagsIntegration.addFeatureFlag('my-flag', true);
+ *   // Later, e.g. after an account switch:
+ *   flagsIntegration.clearFeatureFlags();
  * } else {
  *   // check your setup
  * }
@@ -50,6 +67,15 @@ export const featureFlagsIntegration = (): FeatureFlagsIntegration => {
           // the flag is already buffered on the JavaScript scope above.
           debug.error('[FeatureFlags] Failed to forward feature flag to the native SDK:', error);
         }
+      }
+    },
+    clearFeatureFlags(): void {
+      // The JavaScript integration buffers flags in the `flags` context.
+      getCurrentScope().setContext('flags', null);
+      try {
+        NATIVE.clearFeatureFlags();
+      } catch (error) {
+        debug.error('[FeatureFlags] Failed to clear feature flags in the native SDK:', error);
       }
     },
   };

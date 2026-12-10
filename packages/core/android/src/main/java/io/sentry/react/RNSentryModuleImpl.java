@@ -1071,6 +1071,10 @@ public class RNSentryModuleImpl {
     Sentry.addFeatureFlag(name, value);
   }
 
+  public void clearFeatureFlags() {
+    Sentry.configureScope(IScope::clearFeatureFlags);
+  }
+
   public void setAttribute(String key, String value) {
     Sentry.configureScope(
         scope -> {

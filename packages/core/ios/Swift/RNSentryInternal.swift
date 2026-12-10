@@ -45,6 +45,13 @@ import Foundation
         SentrySDK.addFeatureFlag(name: name, result: value)
     }
 
+    // `Scope.clearFeatureFlags()` is `@nonobjc` too.
+    @_spi(Private) @objc public static func clearFeatureFlags() {
+        SentrySDK.configureScope { scope in
+            scope.clearFeatureFlags()
+        }
+    }
+
     // MARK: - Options
 
     @_spi(Private) @objc public static var options: Options { SentrySDK.internal.options }
