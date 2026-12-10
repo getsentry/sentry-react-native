@@ -6,6 +6,9 @@ import { debug, getCurrentScope } from '@sentry/core';
 
 import { NATIVE } from '../wrapper';
 
+// The scope context key `@sentry/core` buffers feature flags under. Not exported by `@sentry/core`.
+const FLAGS_CONTEXT_KEY = 'flags';
+
 /**
  * The React Native feature flags integration.
  */
@@ -70,8 +73,7 @@ export const featureFlagsIntegration = (): FeatureFlagsIntegration => {
       }
     },
     clearFeatureFlags(): void {
-      // The JavaScript integration buffers flags in the `flags` context.
-      getCurrentScope().setContext('flags', null);
+      getCurrentScope().setContext(FLAGS_CONTEXT_KEY, null);
       try {
         NATIVE.clearFeatureFlags();
       } catch (error) {
