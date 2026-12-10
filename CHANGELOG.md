@@ -8,6 +8,14 @@
 
 ## Unreleased
 
+### Dependencies
+
+- Bump Android SDK from v8.67.0 to v8.68.0 ([#7207](https://github.com/getsentry/sentry-react-native/pull/7207))
+  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8680)
+  - [diff](https://github.com/getsentry/sentry-java/compare/8.67.0...8.68.0)
+
+## 8.39.0
+
 ### Features
 
 - Upload source maps and debug files with the Sentry CLI v4 (npm package `sentry`) when you set `SENTRY_CLI_V4=1` in the build environment, in `.env.sentry-build-plugin`, or for Expo in the project's `.env` files ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7199](https://github.com/getsentry/sentry-react-native/pull/7199))
