@@ -21,6 +21,7 @@
   - The v4 CLI uses a self-hosted `url` from `.sentryclirc` only with credentials for that server, otherwise it stops with exit code 13. Its exit codes for other failures also differ from v3.
   - The v4 CLI sends usage and error telemetry about itself to Sentry. Set `SENTRY_CLI_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` in the build environment to opt out.
 - Show the JS profile of the `ui.long-task` spans of `longTaskIntegration` when UI profiling runs ([#7169](https://github.com/getsentry/sentry-react-native/pull/7169))
+- Add the route, the foreground state, the app start phase and the name of the root span at the start of each task to the `react_native.long_task.duration` metric of `longTaskIntegration` ([#7119](https://github.com/getsentry/sentry-react-native/pull/7119))
 
 ### Fixes
 
@@ -44,7 +45,6 @@
 ### Features
 
 - Report JS thread hangs as errors on Android with the experimental `enableJsHangTracking` option ([#7111](https://github.com/getsentry/sentry-react-native/pull/7111))
-- Add the route, the foreground state, the app start phase and the name of the root span at the start of each task to the `react_native.long_task.duration` metric of `longTaskIntegration` ([#7119](https://github.com/getsentry/sentry-react-native/pull/7119))
 
 ### Fixes
 
