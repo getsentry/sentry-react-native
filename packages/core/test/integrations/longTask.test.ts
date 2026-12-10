@@ -1,4 +1,4 @@
-import type { Event, Metric } from '@sentry/core';
+import type { Envelope, Event, Metric } from '@sentry/core';
 
 import {
   createTransport,
@@ -500,9 +500,14 @@ describe('longTaskIntegration', () => {
     it('adds the name of the root span at the start of each task', () => {
       setup();
 
-      startInactiveSpan({ name: 'Home', op: 'navigation', forceTransaction: true, startTime: at(1_000) }).end(
-        at(2_000),
-      );
+      const rootSpan = startInactiveSpan({
+        name: 'Home',
+        op: 'navigation',
+        forceTransaction: true,
+        startTime: at(1_000),
+      });
+      advanceTo(2_000);
+      rootSpan.end();
       advanceTo(5_000);
       observer().emitEntries({ startTime: 1_500, duration: 300 }, { startTime: 2_500, duration: 300 });
 
@@ -512,6 +517,39 @@ describe('longTaskIntegration', () => {
       ]);
       expect(metricAttributes()[1]).not.toHaveProperty('sentry.segment.name');
       expect(metricAttributes()[0]).not.toHaveProperty('sentry.op');
+    });
+
+    it('adds the name of a root span that ends after its recorded end', () => {
+      setup();
+
+      const idleSpan = startInactiveSpan({ name: 'Home', forceTransaction: true, startTime: at(1_000) });
+      advanceTo(3_000);
+      idleSpan.end(at(1_200));
+      advanceTo(5_000);
+      observer().emitEntries({ startTime: 2_000, duration: 300 });
+
+      expect(metricAttributes()).toEqual([expect.objectContaining({ 'sentry.segment.name': 'Home' })]);
+    });
+
+    it('links the metric to the root span at the start of the task', async () => {
+      setup();
+      const envelopes: Envelope[] = [];
+      getClient()?.on('beforeEnvelope', envelope => envelopes.push(envelope));
+
+      const rootSpan = startInactiveSpan({ name: 'Home', forceTransaction: true, startTime: at(1_000) });
+      advanceTo(2_000);
+      rootSpan.end();
+      advanceTo(5_000);
+      startSpanManual({ name: 'Later', forceTransaction: true }, span => {
+        observer().emitEntries({ startTime: 1_500, duration: 300 });
+        span.end();
+      });
+      await getClient()?.flush();
+
+      const metricItem = envelopes.flatMap(([, items]) => items).find(([header]) => header.type === 'trace_metric');
+      expect((metricItem?.[1] as { items: unknown[] }).items[0]).toEqual(
+        expect.objectContaining({ trace_id: rootSpan.spanContext().traceId, span_id: rootSpan.spanContext().spanId }),
+      );
     });
 
     it('adds the app start phase of each task', () => {

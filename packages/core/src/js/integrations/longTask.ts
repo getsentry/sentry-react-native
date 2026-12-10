@@ -15,6 +15,7 @@ import {
   spanToJSON,
   startInactiveSpan,
   timestampInSeconds,
+  withActiveSpan,
 } from '@sentry/core';
 import { AppState } from 'react-native';
 
@@ -290,7 +291,10 @@ const createMetricReporter = (client: Client): MetricReporter => {
       attributes[SEMANTIC_ATTRIBUTE_SENTRY_SEGMENT_NAME] = rootSpanName;
     }
 
-    metrics.distribution(METRIC_NAME, durationMs, { unit: 'millisecond', attributes });
+    // The trace and the span of the metric come from the same root span as its name.
+    withActiveSpan(rootSpan ?? null, () => {
+      metrics.distribution(METRIC_NAME, durationMs, { unit: 'millisecond', attributes });
+    });
   };
 
   const reportWaitingForAppStartEnd = (): void => {
@@ -321,7 +325,8 @@ const createMetricReporter = (client: Client): MetricReporter => {
   client.on('spanEnd', (span: Span) => {
     const record = isRootSpan(span) && rootSpans.find(r => r.span === span);
     if (record) {
-      record.endTimestamp = spanToJSON(span).timestamp;
+      // An idle span records the end of its last child, but it stays open until now.
+      record.endTimestamp = timestampInSeconds();
     }
   });
 
