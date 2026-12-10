@@ -15,7 +15,7 @@ export interface SentryAndroidGradlePluginOptions {
   includeSourceContext?: boolean;
 }
 
-export const sentryAndroidGradlePluginVersion = '6.28.0';
+export const sentryAndroidGradlePluginVersion = '6.29.0';
 
 /**
  * Adds the Sentry Android Gradle Plugin to the project.
