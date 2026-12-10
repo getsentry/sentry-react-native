@@ -35,6 +35,9 @@
 - Bump CLI from v3.8.2 to v4.8.0 ([#7177](https://github.com/getsentry/sentry-react-native/pull/7177), [#7180](https://github.com/getsentry/sentry-react-native/pull/7180), [#7186](https://github.com/getsentry/sentry-react-native/pull/7186), [#7197](https://github.com/getsentry/sentry-react-native/pull/7197), [#7205](https://github.com/getsentry/sentry-react-native/pull/7205))
   - [changelog](https://github.com/getsentry/toolkit/releases/tag/cli%404.0.0)
   - [diff](https://github.com/getsentry/toolkit/compare/cli@0.51.0...cli@4.8.0)
+- Bump Cocoa SDK from v9.36.1 to v9.37.0 ([#7204](https://github.com/getsentry/sentry-react-native/pull/7204))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9370)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.36.1...9.37.0)
 
 ## 8.38.0
 
