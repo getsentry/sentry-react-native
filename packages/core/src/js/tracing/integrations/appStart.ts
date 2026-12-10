@@ -199,6 +199,7 @@ export async function _captureAppStart({ isManual }: { isManual: boolean }): Pro
     timestampMs,
     endFrames: null,
   });
+  client.getIntegrationByName<AppStartIntegration>(INTEGRATION_NAME)?.onAppStartEndUpdated();
 
   await fetchAndUpdateEndFrames();
 
@@ -392,7 +393,6 @@ export const appStartIntegration = ({
   // of corrupting the new run's state.
   let appStartRunGeneration = 0;
   let appStartEndEmitted = false;
-  let appStartRunBeginMs: number | undefined = undefined;
 
   const setup = (client: Client): void => {
     _client = client;
@@ -419,17 +419,14 @@ export const appStartIntegration = ({
       // started) so a remount / hot reload starts fresh for the new run. The initial runApplication
       // (root mount) fires before the first capture starts, so both are false then and we correctly
       // wait. For the non-standalone path `standaloneAppStartCaptured` is always false, so this
-      // reduces to the original `appStartDataFlushed` check. An emitted app start end (for example from an
-      // unsampled first root span) also ends the run.
-      if (appStartDataFlushed || standaloneAppStartCaptured || appStartEndEmitted) {
+      // reduces to the original `appStartDataFlushed` check.
+      if (appStartDataFlushed || standaloneAppStartCaptured) {
         debug.log('[AppStartIntegration] Resetting app start state based on runApplication call.');
         // Mark a new app run. Any standalone attach still suspended at the native-data await (e.g. an
         // in-flight `finishExtendedAppStart()` from the previous run) detects the generation change
         // when it resumes and bails without mutating the new run's state.
         appStartRunGeneration += 1;
         appStartDataFlushed = false;
-        appStartEndEmitted = false;
-        appStartRunBeginMs = timestampInSeconds() * 1000;
         firstStartedActiveRootSpanId = undefined;
         firstStartedActiveRootSpan = undefined;
         isAppLoadedManuallyInvoked = false;
@@ -446,8 +443,6 @@ export const appStartIntegration = ({
           clearTimeout(extendDeadlineTimeout);
           extendDeadlineTimeout = undefined;
         }
-        // The long task integration waits for the app start end of the new run.
-        (client as ReactNativeClient).emit('appStartBegin');
       } else {
         debug.log(
           '[AppStartIntegration] Waiting for initial app start was flush, before updating based on runApplication call.',
@@ -509,23 +504,20 @@ export const appStartIntegration = ({
   /**
    * Tells the long task integration the app start end, so it can report the tasks that wait for it.
    * Without a final end from a transaction, it uses the same fallback as the app start transaction.
+   * The long task phase covers only the first app start of the JS runtime, so later runs send nothing.
    */
-  const emitAppStartEnd = (timestampMs: number | undefined = getFallbackAppStartEndMs()): void => {
+  const emitAppStartEnd = (
+    timestampMs: number | undefined = appStartEndData?.timestampMs || getBundleStartTimestampMs(),
+  ): void => {
+    if (appStartRunGeneration > 0) {
+      return;
+    }
     appStartEndEmitted = true;
     (_client as ReactNativeClient | undefined)?.emit('appStartEnd', timestampMs);
   };
 
-  const getFallbackAppStartEndMs = (): number | undefined => {
-    const recordedEndMs = appStartEndData?.timestampMs;
-    if (appStartRunBeginMs === undefined) {
-      return recordedEndMs || getBundleStartTimestampMs();
-    }
-    // The bundle start and an end recorded in an earlier run are before this run.
-    return recordedEndMs && recordedEndMs >= appStartRunBeginMs ? recordedEndMs : undefined;
-  };
-
   /**
-   * Sends the end that `appLoaded()` recorded when the fallback end was already sent. Tasks reported
+   * Sends the end that `Sentry.wrap` or `appLoaded()` recorded when the fallback end was already sent. Tasks reported
    * before keep the earlier end, because a sent metric cannot change.
    */
   const onAppStartEndUpdated = (): void => {

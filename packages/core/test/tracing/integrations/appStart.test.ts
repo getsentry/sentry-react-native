@@ -1184,83 +1184,28 @@ describe('App Start Integration', () => {
       expect(actualSecondEvent.measurements[APP_START_WARM_MEASUREMENT]).toBeDefined();
     });
 
-    it('emits appStartBegin on runApplication only after the app start of the run ended', async () => {
+    it('emits appStartEnd only for the first app run', async () => {
       const { mockedOnRunApplication } = mockAppRegistryIntegration();
       mockAppStart({ cold: true });
       const client = new TestClient({ ...getDefaultTestClientOptions(), enableAppStartTracking: true });
       const integration = appStartIntegration() as AppStartIntegrationTest;
       integration.setup(client);
       integration.afterAllSetup(client);
-      const onAppStartBegin = jest.fn();
-      client.on('appStartBegin', onAppStartBegin);
+      const onAppStartEnd = jest.fn();
+      client.on('appStartEnd', onAppStartEnd);
       const runApplication = mockedOnRunApplication.mock.calls[0][0];
 
+      const firstEvent = getMinimalTransactionEvent();
+      integration.setFirstStartedActiveRootSpanId(firstEvent.contexts?.trace?.span_id);
+      await processEventWithIntegration(integration, firstEvent);
       runApplication();
-      expect(onAppStartBegin).not.toHaveBeenCalled();
+      mockAppStart({ cold: false });
+      const secondEvent = getMinimalTransactionEvent();
+      integration.setFirstStartedActiveRootSpanId(secondEvent.contexts?.trace?.span_id);
+      const actualSecondEvent = await processEventWithIntegration(integration, secondEvent);
 
-      const event = getMinimalTransactionEvent();
-      integration.setFirstStartedActiveRootSpanId(event.contexts?.trace?.span_id);
-      await processEventWithIntegration(integration, event);
-      runApplication();
-
-      expect(onAppStartBegin).toHaveBeenCalledTimes(1);
-    });
-
-    describe('with an unsampled first root span', () => {
-      let runApplication: () => void;
-      let onAppStartBegin: jest.Mock;
-      let onAppStartEnd: jest.Mock;
-
-      beforeEach(() => {
-        const { mockedOnRunApplication } = mockAppRegistryIntegration();
-        const client = new TestClient({
-          ...getDefaultTestClientOptions(),
-          enableAppStartTracking: true,
-          tracesSampleRate: 0,
-        });
-        setCurrentClient(client);
-        client.init();
-        const integration = appStartIntegration() as AppStartIntegrationTest;
-        integration.setup(client);
-        integration.afterAllSetup(client);
-        onAppStartBegin = jest.fn();
-        onAppStartEnd = jest.fn();
-        client.on('appStartBegin', onAppStartBegin);
-        client.on('appStartEnd', onAppStartEnd);
-        runApplication = mockedOnRunApplication.mock.calls[0][0];
-        _setAppStartEndData({ timestampMs: 1_000, endFrames: null });
-      });
-
-      afterEach(() => {
-        _clearAppStartEndData();
-      });
-
-      it('emits appStartBegin on runApplication after the first root span ended the run', () => {
-        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
-        runApplication();
-
-        expect(onAppStartBegin).toHaveBeenCalledTimes(1);
-        expect(onAppStartEnd).toHaveBeenCalledWith(1_000);
-      });
-
-      it('does not emit the app start end of the previous run for the new run', () => {
-        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
-        runApplication();
-        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
-
-        expect(onAppStartEnd).toHaveBeenCalledTimes(2);
-        expect(onAppStartEnd).toHaveBeenLastCalledWith(undefined);
-      });
-
-      it('emits the app start end recorded in the new run', () => {
-        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
-        runApplication();
-        const newEndMs = timestampInSeconds() * 1000 + 500;
-        _setAppStartEndData({ timestampMs: newEndMs, endFrames: null });
-        startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
-
-        expect(onAppStartEnd).toHaveBeenLastCalledWith(newEndMs);
-      });
+      expect(actualSecondEvent.measurements[APP_START_WARM_MEASUREMENT]).toBeDefined();
+      expect(onAppStartEnd).toHaveBeenCalledTimes(1);
     });
 
     it('Does not add app start span if app start end timestamp is before app start timestamp', async () => {
@@ -2034,6 +1979,14 @@ describe('appLoaded() API', () => {
       startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
       mockFunction(timestampInSeconds).mockReturnValueOnce(2);
       await _appLoaded();
+
+      expect(onAppStartEnd.mock.calls).toEqual([[1_000], [2_000]]);
+    });
+
+    it('emits the Sentry.wrap end after the fallback end', async () => {
+      startInactiveSpan({ name: 'Home', forceTransaction: true }).end();
+      mockFunction(timestampInSeconds).mockReturnValueOnce(2);
+      await _captureAppStart({ isManual: false });
 
       expect(onAppStartEnd.mock.calls).toEqual([[1_000], [2_000]]);
     });
