@@ -249,6 +249,26 @@ console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
       expect(result.stdout).toContain('Uploaded bundles and sourcemaps to Sentry successfully');
     });
 
+    it('escapes glob characters in the paths, so Expo Router dynamic routes are uploaded', () => {
+      createAssets(['[...path]+api.js', '[...path]+api.js.map', 'a*b?.js', 'a*b?.js.map']);
+      const v3Cli = writeMockCli(path.join(tempDir, 'sentry-cli'), 'sentry-cli 3.8.2');
+
+      const result = runScript({ SENTRY_CLI_EXECUTABLE: v3Cli });
+
+      expect(result.exitCode).toBe(0);
+      expect(allReceivedArgs(result.stdout)).toEqual(
+        expect.arrayContaining([
+          [
+            'sourcemaps',
+            'upload',
+            path.join(outputDir, '[[]...path[]]+api.js'),
+            path.join(outputDir, '[[]...path[]]+api.js.map'),
+          ],
+          ['sourcemaps', 'upload', path.join(outputDir, 'a[*]b[?].js'), path.join(outputDir, 'a[*]b[?].js.map')],
+        ]),
+      );
+    });
+
     describe('without SENTRY_CLI_EXECUTABLE', () => {
       let script: string;
 
@@ -267,7 +287,7 @@ console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
         createAssets(['bundle.js', 'bundle.js.map']);
       });
 
-      const runCopy = (nodeVersion: string) => {
+      const runCopy = (nodeVersion: string, env: Record<string, string> = { SENTRY_CLI_V4: '1' }) => {
         const preload = path.join(tempDir, 'node-version.js');
         fs.writeFileSync(preload, `Object.defineProperty(process.versions, 'node', { value: '${nodeVersion}' });\n`);
         return spawnSync(process.execPath, ['-r', preload, script, outputDir], {
@@ -278,16 +298,60 @@ console.log('Arguments received:', JSON.stringify(process.argv.slice(2)));
             SENTRY_URL: 'https://sentry.io/',
             SENTRY_AUTH_TOKEN: 'test-token',
             SENTRY_CLI_EXECUTABLE: undefined,
+            SENTRY_CLI_V4: undefined,
+            ...env,
           },
           encoding: 'utf8',
         });
       };
 
-      it('uses the sentry package on Node.js 20 and later', () => {
+      it('uses the @sentry/cli package by default', () => {
+        const result = runCopy('22.15.0', {});
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)).toEqual([
+          ['sourcemaps', 'upload', path.join(outputDir, 'bundle.js'), path.join(outputDir, 'bundle.js.map')],
+        ]);
+      });
+
+      it('falls back to the sentry package when the @sentry/cli package is not installed', () => {
+        fs.rmSync(path.join(path.dirname(script), 'node_modules', '@sentry', 'cli'), { recursive: true });
+
+        const result = runCopy('22.15.0', {});
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)[0]?.slice(0, 2)).toEqual(['sourcemap', 'upload']);
+      });
+
+      it('uses the sentry package on Node.js 22.15 and later', () => {
+        const result = runCopy('22.15.0');
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)[0]?.slice(0, 2)).toEqual(['sourcemap', 'upload']);
+      });
+
+      it('uses the sentry package on Node.js 20 when its SQLite driver is installed', () => {
+        const driverDir = path.join(path.dirname(script), 'node_modules', '@sentry', 'cli-sqlite-wasm');
+        fs.mkdirSync(driverDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(driverDir, 'package.json'),
+          '{ "name": "@sentry/cli-sqlite-wasm", "main": "index.js" }\n',
+        );
+        fs.writeFileSync(path.join(driverDir, 'index.js'), '');
+
         const result = runCopy('20.0.0');
 
         expect(result.status).toBe(0);
         expect(allReceivedArgs(result.stdout)[0]?.slice(0, 2)).toEqual(['sourcemap', 'upload']);
+      });
+
+      it('falls back to the @sentry/cli package before Node.js 22.15 without the SQLite driver', () => {
+        const result = runCopy('22.14.0');
+
+        expect(result.status).toBe(0);
+        expect(allReceivedArgs(result.stdout)).toEqual([
+          ['sourcemaps', 'upload', path.join(outputDir, 'bundle.js'), path.join(outputDir, 'bundle.js.map')],
+        ]);
       });
 
       it('falls back to the @sentry/cli package before Node.js 20', () => {

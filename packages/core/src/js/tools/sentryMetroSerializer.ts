@@ -5,10 +5,12 @@ import * as crypto from 'crypto';
 import type { Bundle, MetroSerializer, SerializedBundle, VirtualJSOutput } from './utils';
 
 import {
+  appendToPreludeModule,
   createDebugIdSnippet,
   createModuleMetadataSnippet,
   createVirtualJSModule,
   determineDebugIdFromBundleSource,
+  isServerEnvironment,
   prependModule,
   stringToUUID,
 } from './utils';
@@ -56,7 +58,13 @@ export function unstableBeforeAssetSerializationDebugIdPlugin({
 export function unstableBeforeAssetSerializationModuleMetadataPlugin(
   moduleMetadata: Record<string, unknown>,
 ): (serializationInput: { graph: ReadOnlyGraph<MixedOutput>; premodules: Module[]; debugId?: string }) => Module[] {
-  return ({ premodules }) => addModuleMetadataModule(premodules, moduleMetadata);
+  return ({ graph, premodules }) => {
+    if (isServerEnvironment(graph)) {
+      // A new premodule would shift the server bundle by one line relative to its source map.
+      return appendToPreludeModule(premodules, createModuleMetadataSnippet(moduleMetadata)) ?? premodules;
+    }
+    return addModuleMetadataModule(premodules, moduleMetadata);
+  };
 }
 
 /**

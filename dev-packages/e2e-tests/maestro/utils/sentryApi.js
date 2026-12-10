@@ -2,6 +2,10 @@ const baseUrl = 'https://sentry.io/api/0/projects/sentry-sdks/sentry-react-nativ
 
 const RETRY_COUNT = 600;
 const RETRY_INTERVAL = 1000;
+// Symbolication is part of event processing, so a resolved frame is normally there on the first read.
+const SYMBOLICATION_RETRY_COUNT = 60;
+// Processing errors that mean the frame will never be resolved.
+const SOURCE_MAP_ERRORS = ['js_no_source', 'js_invalid_source', 'js_invalid_sourcemap_location'];
 const requestHeaders = { 'Authorization': `Bearer ${sentryAuthToken}` }
 
 function sleep(ms) {
@@ -19,12 +23,19 @@ function sleep(ms) {
   }
 }
 
-function fetchFromSentry(url) {
+// `incomplete` is optional: `isIncomplete(body)` tells that a successful response isn't final yet. It is
+// fetched again up to `retryCount` times, and then the last body is returned as it is.
+function fetchFromSentry(url, incomplete) {
   console.log(`Fetching ${url}`);
   let retries = 0;
+  let incompleteRetries = 0;
   const shouldRetry = (response) => {
     switch (response.status) {
       case 200:
+        if (incomplete && incomplete.isIncomplete(response.body) && incompleteRetries++ < incomplete.retryCount) {
+          console.log(`Response is not final yet, retrying: ${incompleteRetries}/${incomplete.retryCount}`);
+          return true;
+        }
         return false;
       case 403:
         throw new Error(`Could not fetch ${url}: ${response.status} | ${response.body}`);
@@ -47,6 +58,34 @@ function fetchFromSentry(url) {
   }
 };
 
+// The test screen that throws. Its frame is picked by path, not by `in_app`, which the server decides.
+const TEST_SCREEN_FILE = 'EndToEndTests';
+
+function testScreenFrame(event) {
+  const exceptions = (event.exception && event.exception.values) || [];
+  const exception = exceptions[exceptions.length - 1];
+  const frames = (exception && exception.stacktrace && exception.stacktrace.frames) || [];
+  // Frames are ordered from the oldest call to the newest.
+  for (let i = frames.length - 1; i >= 0; i--) {
+    if (`${frames[i].abs_path || ''} ${frames[i].filename || ''}`.includes(TEST_SCREEN_FILE)) {
+      return frames[i];
+    }
+  }
+  // Not symbolicated, so no frame names the test screen: take the newest frame, and the assertions report why.
+  return frames[frames.length - 1];
+}
+
+function processingErrorTypes(event) {
+  return (event.errors || []).map((error) => error.type);
+}
+
+function isSymbolicationPending(body) {
+  const event = json(body);
+  const frame = testScreenFrame(event);
+  const hasSourceMapError = processingErrorTypes(event).some((type) => SOURCE_MAP_ERRORS.includes(type));
+  return !hasSourceMapError && !(frame && frame.context_line);
+}
+
 function setOutput(data) {
   for (const [key, value] of Object.entries(data)) {
     console.log(`Setting output.${key} = '${value}'`);
@@ -59,6 +98,25 @@ switch (fetch) {
   case 'event': {
     const data = json(fetchFromSentry(`${baseUrl}/events/${id}/json/`));
     setOutput({ eventId: data.event_id });
+    break;
+  }
+  case 'symbolicatedFrame': {
+    // Describes the test screen's frame of the exception as Sentry stored it, for assertSymbolicated.yml.
+    const event = json(fetchFromSentry(`${baseUrl}/events/${id}/json/`, {
+      isIncomplete: isSymbolicationPending,
+      retryCount: SYMBOLICATION_RETRY_COUNT,
+    }));
+    const frame = testScreenFrame(event);
+    if (!frame) {
+      throw new Error(`Event ${id} has no exception frame`);
+    }
+    setOutput({
+      filename: frame.filename,
+      absPath: frame.abs_path,
+      lineNo: frame.lineno,
+      hasSourceContext: !!frame.context_line,
+      processingErrors: processingErrorTypes(event).join(','),
+    });
     break;
   }
   case 'replay': {

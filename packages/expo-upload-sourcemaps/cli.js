@@ -9,6 +9,7 @@ const SENTRY_ORG = 'SENTRY_ORG';
 const SENTRY_PROJECT = 'SENTRY_PROJECT';
 const SENTRY_AUTH_TOKEN = 'SENTRY_AUTH_TOKEN';
 const SENTRY_CLI_EXECUTABLE = 'SENTRY_CLI_EXECUTABLE';
+const SENTRY_CLI_V4 = 'SENTRY_CLI_V4';
 
 function getEnvVar(varname) {
   return process.env[varname];
@@ -17,6 +18,13 @@ function getEnvVar(varname) {
 // TODO(next major): remove the Sentry CLI v3 (`@sentry/cli`) fallback and `uploadWithSentryCliV3`.
 // See https://github.com/getsentry/sentry-react-native/issues/7073
 const SENTRY_CLI_V4_MIN_NODE_MAJOR = 20;
+const SENTRY_CLI_V4_BUILTIN_SQLITE_NODE = [22, 15];
+
+function hasBuiltinSqlite() {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  const [minMajor, minMinor] = SENTRY_CLI_V4_BUILTIN_SQLITE_NODE;
+  return major > minMajor || (major === minMajor && minor >= minMinor);
+}
 
 /** The major version that `executable --version` reports, or `undefined` when it can't tell. */
 function getSentryCliMajorVersion(executable) {
@@ -33,10 +41,35 @@ function resolveFromThisPackage(request) {
   }
 }
 
+/** Whether the build opted in to the v4 CLI with `SENTRY_CLI_V4=1` (or `true`). */
+function wantsSentryCliV4() {
+  return ['1', 'true'].includes((getEnvVar(SENTRY_CLI_V4) || '').trim().toLowerCase());
+}
+
+/** The `sentry` (v4) package's CLI. Throws when this Node.js can't run it or it isn't installed. */
+function resolveSentryCliV4() {
+  if (Number(process.versions.node.split('.')[0]) < SENTRY_CLI_V4_MIN_NODE_MAJOR) {
+    throw new Error(`The sentry (v4) CLI needs Node.js ${SENTRY_CLI_V4_MIN_NODE_MAJOR} or later.`);
+  }
+  const executable = require(resolveFromThisPackage('sentry')).getPath();
+  if (!hasBuiltinSqlite()) {
+    // Before Node.js 22.15, which added `node:sqlite`, v4 needs its optional `@sentry/cli-sqlite-wasm`
+    // package. Package managers skip it when they install on a newer Node.js. The CLI loads it from its
+    // own location, so this throws when v4 can't run here.
+    require.resolve('@sentry/cli-sqlite-wasm', { paths: [path.dirname(executable)] });
+  }
+  return { command: [process.execPath, executable], major: 4 };
+}
+
+/** The `@sentry/cli` (v3) package's CLI. Throws when it isn't installed. */
+function resolveSentryCliV3() {
+  return { command: [resolveFromThisPackage('@sentry/cli/bin/sentry-cli')], major: 3 };
+}
+
 /**
- * Returns the command that runs the Sentry CLI and its major version: the configured executable, `node` with the
- * `sentry` (v4) package's CLI, or the `@sentry/cli` (v3) package's CLI when this Node.js can't run v4 or it isn't
- * installed.
+ * Returns the command that runs the Sentry CLI and its major version: the configured executable, the
+ * `@sentry/cli` (v3) package's CLI, or with `SENTRY_CLI_V4=1` `node` with the `sentry` (v4) package's CLI. Each
+ * falls back to the other when it can't run or isn't installed.
  */
 function resolveSentryCli() {
   const configuredExecutable = getEnvVar(SENTRY_CLI_EXECUTABLE);
@@ -45,25 +78,29 @@ function resolveSentryCli() {
     return { command: [configuredExecutable], major: major !== undefined && major < 4 ? 3 : 4 };
   }
 
-  let v4Error;
-  if (Number(process.versions.node.split('.')[0]) >= SENTRY_CLI_V4_MIN_NODE_MAJOR) {
+  // v3 by default. v4 only with SENTRY_CLI_V4=1, because it doesn't read some v3 settings and flags.
+  const candidates = wantsSentryCliV4()
+    ? [
+        ['sentry', resolveSentryCliV4],
+        ['@sentry/cli', resolveSentryCliV3],
+      ]
+    : [
+        ['@sentry/cli', resolveSentryCliV3],
+        ['sentry', resolveSentryCliV4],
+      ];
+  const errors = [];
+  for (const [packageName, resolve] of candidates) {
     try {
-      return { command: [process.execPath, require(resolveFromThisPackage('sentry')).getPath()], major: 4 };
+      return resolve();
     } catch (error) {
-      v4Error = error;
+      errors.push([packageName, error]);
     }
   }
-
-  try {
-    return { command: [resolveFromThisPackage('@sentry/cli/bin/sentry-cli')], major: 3 };
-  } catch (error) {
-    console.error(`Could not resolve the Sentry CLI. Set ${SENTRY_CLI_EXECUTABLE} to the sentry executable path.`);
-    if (v4Error) {
-      console.error('Resolving the sentry package failed:', v4Error);
-    }
-    console.error('Resolving the @sentry/cli package failed:', error);
-    process.exit(1);
+  console.error(`Could not resolve the Sentry CLI. Set ${SENTRY_CLI_EXECUTABLE} to the sentry executable path.`);
+  for (const [packageName, error] of errors) {
+    console.error(`Resolving the ${packageName} package failed:`, error);
   }
+  process.exit(1);
 }
 
 function readAndPrintJSONFile(filePath) {
@@ -118,6 +155,11 @@ function groupAssets(assetPaths) {
   return groups;
 }
 
+/** Sentry CLI v3 reads its path arguments as glob patterns, so match the glob characters literally. */
+function escapeGlob(filePath) {
+  return filePath.replace(/[[\]*?]/g, character => `[${character}]`);
+}
+
 /** Uploads each bundle and source map pair with Sentry CLI v3, which takes the files, not a directory. */
 function uploadWithSentryCliV3(sentryCliBin, outputDir, env) {
   const files = getAssetPathsSync(outputDir);
@@ -146,7 +188,7 @@ function uploadWithSentryCliV3(sentryCliBin, outputDir, env) {
     if (isHermes) {
       args.push('--debug-id-reference');
     }
-    args.push(...assets);
+    args.push(...assets.map(escapeGlob));
 
     const result = spawnSync(sentryCliBin, args, { env, stdio: 'inherit' });
 

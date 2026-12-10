@@ -2,7 +2,13 @@ import type { MixedOutput, Module, ReadOnlyGraph } from 'metro';
 
 import type { VirtualJSOutput } from './utils';
 
-import { createVirtualJSModule, getExpoConfig, prependModule } from './utils';
+import {
+  appendToPreludeModule,
+  createVirtualJSModule,
+  getExpoConfig,
+  isServerEnvironment,
+  prependModule,
+} from './utils';
 
 const RELEASE_CONSTANTS_MODULE_PATH = '__sentryReleaseConstants__';
 
@@ -21,6 +27,11 @@ export const unstableReleaseConstantsPlugin =
 
     if (!name || !version) {
       return premodules;
+    }
+
+    if (isServerEnvironment(graph)) {
+      // A new premodule would shift the server bundle by one line relative to its source map.
+      return appendToPreludeModule(premodules, createReleaseConstantsSnippet({ name, version })) ?? premodules;
     }
 
     return prependModule(
