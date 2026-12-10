@@ -7879,7 +7879,7 @@ __metadata:
   resolution: "@sentry/expo-upload-sourcemaps@workspace:packages/expo-upload-sourcemaps"
   dependencies:
     "@sentry/cli": "npm:3.8.2"
-    sentry: "npm:^4.7.0"
+    sentry: "npm:^4.8.0"
   peerDependencies:
     "@expo/env": "*"
     dotenv: "*"
@@ -8014,7 +8014,7 @@ __metadata:
     react-native: "npm:0.88.2"
     react-test-renderer: "npm:19.3.0"
     rimraf: "npm:^4.1.1"
-    sentry: "npm:^4.7.0"
+    sentry: "npm:^4.8.0"
     ts-jest: "npm:^29.3.1"
     typescript: "npm:~5.9.3"
     uglify-js: "npm:^3.17.4"
@@ -25077,13 +25077,13 @@ __metadata:
     pmd-bin: "npm:^2.5.0"
     react-native-version: "npm:^4.0.0"
     replace-in-file: "npm:^7.0.1"
-    sentry: "npm:^4.7.0"
+    sentry: "npm:^4.8.0"
   languageName: unknown
   linkType: soft
 
-"sentry@npm:^4.7.0":
-  version: 4.7.0
-  resolution: "sentry@npm:4.7.0"
+"sentry@npm:^4.8.0":
+  version: 4.8.0
+  resolution: "sentry@npm:4.8.0"
   dependencies:
     "@sentry/cli-sqlite-wasm": "npm:0.8.59"
   dependenciesMeta:
@@ -25091,7 +25091,7 @@ __metadata:
       optional: true
   bin:
     sentry: dist/bin.cjs
-  checksum: 10c0/aa4491905f82a9936da6f8ad631fc0ffa154fc30207952929aea791d567d567d4b109476628c143b22f76fb265bd47ce50b61c9cf7a4aa82774884edb814876b
+  checksum: 10c0/a3a9b3b633bfd7c276bfa92c5a626607ba7096b41e81a0f69ff3ad3490d18b1d8b038676e42b10021d0aeeb0c929c198855132f20aeccfa83c59c0f91535a0c6
   languageName: node
   linkType: hard
 
