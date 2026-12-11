@@ -2121,6 +2121,33 @@ describe('ReactNavigationInstrumentation', () => {
       expect(mockSetCurrentRoute).toHaveBeenCalledWith('Home/Settings/Profile');
     });
 
+    test('emits the route name and not the full path as the route id', async () => {
+      const rNavigation = reactNavigationIntegration({
+        routeChangeTimeoutMs: 200,
+        useFullPathsForNavigationRoutes: true,
+      });
+      const mockNavigationWithNestedState = createMockNavigationWithNestedState(rNavigation);
+      client = new TestClient(
+        getDefaultTestClientOptions({
+          enableNativeFramesTracking: false,
+          enableStallTracking: false,
+          tracesSampleRate: 1.0,
+          integrations: [rNavigation, reactNativeTracingIntegration()],
+          enableAppStartTracking: false,
+        }),
+      );
+      setCurrentClient(client);
+      client.init();
+      jest.runOnlyPendingTimers();
+      const onCurrentRouteChange = jest.fn();
+      client.on('currentRouteChange', onCurrentRouteChange);
+
+      mockNavigationWithNestedState.navigateToNestedScreen();
+      jest.runOnlyPendingTimers();
+
+      expect(onCurrentRouteChange).toHaveBeenCalledWith('Profile');
+    });
+
     test('previous route uses full path when useFullPathsForNavigationRoutes is true', async () => {
       const rNavigation = reactNavigationIntegration({
         routeChangeTimeoutMs: 200,
@@ -2300,6 +2327,19 @@ describe('ReactNavigationInstrumentation', () => {
       expect(traceData['route.url']).toBeUndefined();
       expect(traceData['route.params.id']).toBeUndefined();
       expect(traceData['route.params.utm_source']).toBeUndefined();
+    });
+
+    it('emits the templated path as the route id', () => {
+      const rNavigation = setupWithOverride({ sendDefaultPii: false });
+      jest.runOnlyPendingTimers();
+      const onCurrentRouteChange = jest.fn();
+      client.on('currentRouteChange', onCurrentRouteChange);
+
+      rNavigation._setRouteOverrideProvider(() => ({ templatedPath: '/profile/[id]', concreteUrl: '/profile/123' }));
+      mockNavigation.navigateToDynamicRoute();
+      jest.runOnlyPendingTimers();
+
+      expect(onCurrentRouteChange).toHaveBeenCalledWith('/profile/[id]');
     });
 
     it('exposes route.url and only path params (not query) under sendDefaultPii', async () => {

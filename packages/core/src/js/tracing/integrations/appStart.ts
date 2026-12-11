@@ -16,6 +16,7 @@ import {
   timestampInSeconds,
 } from '@sentry/core';
 
+import type { ReactNativeClient } from '../../client';
 import type { NativeAppStartResponse, NativeFramesResponse } from '../../NativeRNSentry';
 import type { ReactNativeClientOptions } from '../../options';
 
@@ -52,7 +53,7 @@ import {
   getLatestChildSpanEndTimestamp,
 } from '../utils';
 
-const INTEGRATION_NAME = 'AppStart';
+export const INTEGRATION_NAME = 'AppStart';
 const APP_LOADED_INTEGRATION_NAME = 'AppLoaded';
 const EXTENDED_APP_START_INTEGRATION_NAME = 'ExtendedAppStart';
 
@@ -63,6 +64,7 @@ export type AppStartIntegration = Integration & {
   extendAppStart: () => void;
   getExtendedAppStartSpan: () => Span;
   finishExtendedAppStart: () => Promise<void>;
+  onAppStartEndUpdated: () => void;
 };
 
 /**
@@ -153,6 +155,7 @@ export async function _appLoaded(): Promise<void> {
     _setAppStartEndData({ timestampMs, endFrames: null });
   }
   isRecordedAppStartEndTimestampMsManual = true;
+  client.getIntegrationByName<AppStartIntegration>(INTEGRATION_NAME)?.onAppStartEndUpdated();
 
   await fetchAndUpdateEndFrames();
 
@@ -196,6 +199,7 @@ export async function _captureAppStart({ isManual }: { isManual: boolean }): Pro
     timestampMs,
     endFrames: null,
   });
+  client.getIntegrationByName<AppStartIntegration>(INTEGRATION_NAME)?.onAppStartEndUpdated();
 
   await fetchAndUpdateEndFrames();
 
@@ -388,6 +392,7 @@ export const appStartIntegration = ({
   // finalize suspended at the native-data await can detect that a new app run began and bail instead
   // of corrupting the new run's state.
   let appStartRunGeneration = 0;
+  let appStartEndEmitted = false;
 
   const setup = (client: Client): void => {
     _client = client;
@@ -485,11 +490,46 @@ export const appStartIntegration = ({
     }
 
     if (!spanIsSampled(rootSpan)) {
+      // The app start waits for a sampled transaction, which can come late or never.
+      if (!standalone && !appStartDataFlushed && !appStartEndEmitted) {
+        emitAppStartEnd();
+      }
       return;
     }
 
     firstStartedActiveRootSpan = rootSpan;
     setFirstStartedActiveRootSpanId(rootSpan.spanContext().spanId);
+  };
+
+  /**
+   * Tells the long task integration the app start end, so it can report the tasks that wait for it.
+   * Without a final end from a transaction, it uses the same fallback as the app start transaction.
+   * The long task phase covers only the first app start of the JS runtime, so later runs send nothing.
+   */
+  const emitAppStartEnd = (
+    timestampMs: number | undefined = appStartEndData?.timestampMs || getBundleStartTimestampMs(),
+  ): void => {
+    if (appStartRunGeneration > 0) {
+      return;
+    }
+    appStartEndEmitted = true;
+    (_client as ReactNativeClient | undefined)?.emit('appStartEnd', timestampMs);
+  };
+
+  /**
+   * Sends the end that `Sentry.wrap` or `appLoaded()` recorded when the fallback end was already sent. Tasks reported
+   * before keep the earlier end, because a sent metric cannot change.
+   */
+  const onAppStartEndUpdated = (): void => {
+    if (appStartEndEmitted && !appStartDataFlushed) {
+      emitAppStartEnd();
+    }
+  };
+
+  const failAppStartAttach = (): false => {
+    appStartDataFlushed = true;
+    emitAppStartEnd();
+    return false;
   };
 
   /**
@@ -560,6 +600,7 @@ export const appStartIntegration = ({
     });
     if (span instanceof SentryNonRecordingSpan) {
       // Tracing is disabled or the transaction was sampled
+      emitAppStartEnd();
       return;
     }
 
@@ -568,7 +609,9 @@ export const appStartIntegration = ({
 
     const event = convertSpanToTransaction(span);
     if (!event) {
+      // An unsampled span converts to no transaction.
       debug.warn('[AppStart] Failed to convert App Start span to transaction.');
+      emitAppStartEnd();
       return;
     }
 
@@ -653,23 +696,20 @@ export const appStartIntegration = ({
     cachedNativeAppStart = appStart;
     if (!appStart) {
       debug.warn('[AppStart] Failed to retrieve the app start metrics from the native layer.');
-      appStartDataFlushed = true;
-      return false;
+      return failAppStartAttach();
     }
     // Skip the has_fetched check when using a cached response — the native layer
     // sets has_fetched = true after the first fetch, but we intentionally re-use
     // the data when _appLoaded() overrides the app start end timestamp.
     if (!isCached && appStart.has_fetched) {
       debug.warn('[AppStart] Measured app start metrics were already reported from the native layer.');
-      appStartDataFlushed = true;
-      return false;
+      return failAppStartAttach();
     }
 
     const appStartTimestampMs = appStart.app_start_timestamp_ms;
     if (!appStartTimestampMs) {
       debug.warn('[AppStart] App start timestamp could not be loaded from the native layer.');
-      appStartDataFlushed = true;
-      return false;
+      return failAppStartAttach();
     }
 
     const originalAppStartEndTimestampMs = appStartEndData?.timestampMs || getBundleStartTimestampMs();
@@ -677,8 +717,7 @@ export const appStartIntegration = ({
       debug.warn(
         '[AppStart] Javascript failed to record app start end. `_setAppStartEndData` was not called nor could the bundle start be found.',
       );
-      appStartDataFlushed = true;
-      return false;
+      return failAppStartAttach();
     }
     // When finalizing an *extended* app start the end is pushed past the native app start end. The
     // extended end drives the measurement value and transaction timestamp; the 60s sanity cap below
@@ -696,15 +735,13 @@ export const appStartIntegration = ({
       !!event.start_timestamp && appStartTimestampMs >= event.start_timestamp * 1_000 - MAX_APP_START_AGE_MS;
     if (!standalone && !__DEV__ && !isAppStartWithinBounds) {
       debug.warn('[AppStart] App start timestamp is too far in the past to be used for app start span.');
-      appStartDataFlushed = true;
-      return false;
+      return failAppStartAttach();
     }
 
     if (!__DEV__ && originalAppStartEndTimestampMs - appStartTimestampMs >= MAX_APP_START_DURATION_MS) {
       // Dev builds can have long app start waiting over minute for the first bundle to be produced
       debug.warn('[AppStart] App start duration is over a minute long, not adding app start span.');
-      appStartDataFlushed = true;
-      return false;
+      return failAppStartAttach();
     }
 
     const appStartDurationMs = appStartEndTimestampMs - appStartTimestampMs;
@@ -716,11 +753,11 @@ export const appStartIntegration = ({
         '[AppStart] Last recorded app start end timestamp is before the app start timestamp.',
         'This is usually caused by missing `Sentry.wrap(RootComponent)` call.',
       );
-      appStartDataFlushed = true;
-      return false;
+      return failAppStartAttach();
     }
 
     appStartDataFlushed = true;
+    emitAppStartEnd(appStartEndTimestampMs);
 
     const origin = isRecordedAppStartEndTimestampMsManual ? SPAN_ORIGIN_MANUAL_APP_START : SPAN_ORIGIN_AUTO_APP_START;
     // Standalone uses the Span V2 `app.start` op; non-standalone keeps the legacy `ui.load` op
@@ -1091,6 +1128,7 @@ Reporting the app start measurement only and leaving the screen TTID/TTFD anchor
     extendAppStart,
     getExtendedAppStartSpan,
     finishExtendedAppStart,
+    onAppStartEndUpdated,
     setFirstStartedActiveRootSpanId,
   } as AppStartIntegration;
 };
