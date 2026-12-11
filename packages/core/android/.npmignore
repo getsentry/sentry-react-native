@@ -1,0 +1,6 @@
+# Gradle and CMake caches and build output.
+# `yarn pack` only reads this file because ../.npmignore has `!/android/`, and these rules don't
+# work there: in a single file, `!/android/**/*` always wins.
+**/.gradle/**
+**/.cxx/**
+**/build/**
