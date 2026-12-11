@@ -1,6 +1,6 @@
 # Gradle and CMake caches and build output.
-# `yarn pack` only reads this file because ../.npmignore has `!/android/`, and these rules don't
-# work there: in a single file, `!/android/**/*` always wins.
+# These rules don't work in ../.npmignore: in a single file, `yarn pack` always lets `!` rules win.
+# Yarn only reads this file because `!/android/**` there also matches the folder itself.
 **/.gradle/**
 **/.cxx/**
 **/build/**

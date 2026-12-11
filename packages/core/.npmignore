@@ -14,8 +14,7 @@
 !sentry.gradle.kts
 !react-native.config.js
 !/ios/**/*
-!/android/
-!/android/**/*
+!/android/**
 !/cpp/**/*
 
 # New Architecture Codegen
