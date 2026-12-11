@@ -32,6 +32,11 @@
     [RNSentryInternal addFeatureFlag:name value:value];
 }
 
++ (void)clearFeatureFlags
+{
+    [RNSentryInternal clearFeatureFlags];
+}
+
 // MARK: - App start and frames
 
 + (NSDictionary<NSString *, id> *)appStartMeasurementWithSpans

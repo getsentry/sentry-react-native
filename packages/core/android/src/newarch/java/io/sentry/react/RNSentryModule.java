@@ -130,6 +130,11 @@ public class RNSentryModule extends NativeRNSentrySpec {
   }
 
   @Override
+  public void clearFeatureFlags() {
+    this.impl.clearFeatureFlags();
+  }
+
+  @Override
   public void setAttribute(String key, String value) {
     this.impl.setAttribute(key, value);
   }

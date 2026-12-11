@@ -48,6 +48,7 @@ jest.mock('react-native', () => {
     setExtra: jest.fn(),
     setTag: jest.fn(),
     addFeatureFlag: jest.fn(),
+    clearFeatureFlags: jest.fn(),
     setUser: jest.fn(() => {
       return;
     }),
@@ -1522,6 +1523,30 @@ describe('Tests Native Wrapper', () => {
       NATIVE.enableNative = false;
       NATIVE.addFeatureFlag('my-flag', true);
       expect(RNSentry.addFeatureFlag).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('clearFeatureFlags', () => {
+    test('calls native method', () => {
+      NATIVE.clearFeatureFlags();
+      expect(RNSentry.clearFeatureFlags).toHaveBeenCalledOnce();
+    });
+
+    test('does not call native method when enableNative is false', () => {
+      NATIVE.enableNative = false;
+      NATIVE.clearFeatureFlags();
+      expect(RNSentry.clearFeatureFlags).not.toHaveBeenCalled();
+    });
+
+    test('does not throw when the native module predates the method', () => {
+      const clearFeatureFlags = RNSentry.clearFeatureFlags;
+      // @ts-expect-error simulating an older native binary
+      delete RNSentry.clearFeatureFlags;
+      try {
+        expect(() => NATIVE.clearFeatureFlags()).not.toThrow();
+      } finally {
+        RNSentry.clearFeatureFlags = clearFeatureFlags;
+      }
     });
   });
 

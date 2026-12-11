@@ -130,6 +130,11 @@ public class RNSentryModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
+  public void clearFeatureFlags() {
+    this.impl.clearFeatureFlags();
+  }
+
+  @ReactMethod
   public void setAttribute(String key, String value) {
     this.impl.setAttribute(key, value);
   }

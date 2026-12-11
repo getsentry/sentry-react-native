@@ -126,6 +126,7 @@ interface SentryNativeWrapper {
   setUser(user: User | null): void;
   setTag(key: string, value?: string): void;
   addFeatureFlag(name: string, value: boolean): void;
+  clearFeatureFlags(): void;
   setAttribute(key: string, value: string | number | boolean): void;
   setAttributes(attributes: Record<string, string | number | boolean>): void;
   removeAttribute(key: string): void;
@@ -571,6 +572,25 @@ export const NATIVE: SentryNativeWrapper = {
     }
 
     RNSentry.addFeatureFlag(name, value);
+  },
+
+  /**
+   * Clears the feature flag evaluations on the native scope.
+   */
+  clearFeatureFlags(): void {
+    if (!this.enableNative) {
+      return;
+    }
+    if (!this._isModuleLoaded(RNSentry)) {
+      throw this._NativeClientError;
+    }
+    // A native binary built before this method existed doesn't expose it.
+    if (typeof RNSentry.clearFeatureFlags !== 'function') {
+      debug.warn('[NATIVE] clearFeatureFlags is not available in the native module. Rebuild the app.');
+      return;
+    }
+
+    RNSentry.clearFeatureFlags();
   },
 
   /**
