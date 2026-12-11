@@ -8,6 +8,18 @@
 
 ## Unreleased
 
+### Features
+
+- Add the `captureThresholdMs` option to `longTaskIntegration` to capture a warning event with the breadcrumbs for each long task that reaches the threshold ([#7147](https://github.com/getsentry/sentry-react-native/pull/7147))
+  - The events are off by default. Each event has the breadcrumbs up to the end of the task, Sentry groups the events by the route at the start of the task, and an app launch captures at most 10 of these events.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    integrations: [Sentry.longTaskIntegration({ captureThresholdMs: 1000 })],
+  });
+  ```
+
 ### Dependencies
 
 - Bump Android SDK from v8.67.0 to v8.68.0 ([#7207](https://github.com/getsentry/sentry-react-native/pull/7207))
