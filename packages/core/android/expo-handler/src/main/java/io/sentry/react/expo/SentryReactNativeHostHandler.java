@@ -3,8 +3,14 @@ package io.sentry.react.expo;
 import androidx.annotation.NonNull;
 import expo.modules.core.interfaces.ReactNativeHostHandler;
 import io.sentry.Sentry;
+import io.sentry.SentryEvent;
+import io.sentry.SentryLevel;
+import io.sentry.SentryOptions;
+import io.sentry.UncaughtExceptionHandlerIntegration.UncaughtExceptionHint;
 import io.sentry.exception.ExceptionMechanismException;
 import io.sentry.protocol.Mechanism;
+import io.sentry.protocol.SentryId;
+import io.sentry.util.HintUtils;
 
 /**
  * Captures native Android exceptions that are routed through Expo's {@code
@@ -30,6 +36,8 @@ public class SentryReactNativeHostHandler implements ReactNativeHostHandler {
       return;
     }
 
+    final boolean rethrow = !isExpoUpdatesPresent();
+
     if (Sentry.isEnabled()) {
       try {
         final Mechanism mechanism = new Mechanism();
@@ -39,7 +47,13 @@ public class SentryReactNativeHostHandler implements ReactNativeHostHandler {
         final ExceptionMechanismException mechanismException =
             new ExceptionMechanismException(mechanism, exception, Thread.currentThread());
 
-        Sentry.captureException(mechanismException);
+        if (rethrow) {
+          captureCrashAndWaitForDisk(mechanismException);
+        } else {
+          // expo-updates may recover, or crash the app from its own thread. Waiting here can't
+          // delay that.
+          Sentry.captureException(mechanismException);
+        }
       } catch (Throwable ignored) { // NOPMD - We don't want to crash in any case
         // ignore
       }
@@ -47,8 +61,45 @@ public class SentryReactNativeHostHandler implements ReactNativeHostHandler {
 
     // Restore React Native's default crash behavior that Expo's host-handler loop swallows when at
     // least one handler is registered.
-    if (!isExpoUpdatesPresent()) {
+    if (rethrow) {
       sneakyThrow(exception);
+    }
+  }
+
+  /**
+   * Captures the crash and blocks until the event is on disk, or the flush timeout is reached.
+   *
+   * <p>The SDK's uncaught exception handler drops the rethrown exception as a duplicate, so nothing
+   * else waits for this event before the process is killed.
+   */
+  private static void captureCrashAndWaitForDisk(@NonNull ExceptionMechanismException exception) {
+    final SentryOptions options = Sentry.getCurrentScopes().getOptions();
+    final SentryEvent event = new SentryEvent(exception);
+    event.setLevel(SentryLevel.FATAL);
+
+    final CrashHint crashHint = new CrashHint(options, event.getEventId());
+    final SentryId capturedId =
+        Sentry.captureEvent(event, HintUtils.createWithTypeCheckHint(crashHint));
+    if (!SentryId.EMPTY_ID.equals(capturedId)) {
+      crashHint.waitFlush();
+    }
+  }
+
+  /**
+   * Gets the same treatment as an uncaught exception, but always waits for the event. The base
+   * class waits for the active transaction instead, which times out if that one is never stored.
+   */
+  private static final class CrashHint extends UncaughtExceptionHint {
+    private final SentryId crashEventId;
+
+    CrashHint(@NonNull SentryOptions options, SentryId crashEventId) {
+      super(options.getFlushTimeoutMillis(), options.getLogger());
+      this.crashEventId = crashEventId;
+    }
+
+    @Override
+    public boolean isFlushable(SentryId eventId) {
+      return crashEventId != null && crashEventId.equals(eventId);
     }
   }
 
