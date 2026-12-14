@@ -28,10 +28,12 @@ interface Stall {
  * Adds the `stall_count`, `stall_total_time` and `stall_longest_time` measurements to transactions.
  * A stall is a time when the JS thread is blocked.
  *
- * On React Native 0.82 or newer, the stalls are the long tasks that React Native reports to `PerformanceObserver`.
- * On older versions, a timer runs every `LOOP_TIMEOUT_INTERVAL_MS` and a stall is the delay of the timer,
+ * On React Native 0.82 or newer in bridgeless mode, the stalls are the long tasks that React Native reports to
+ * `PerformanceObserver`. In other environments, a timer runs every `LOOP_TIMEOUT_INTERVAL_MS` and a stall is the delay of the timer,
  * as in the `JSEventLoopWatchdog` of React Native:
  * https://github.com/facebook/react-native/blob/006f5afe120c290a37cf6ff896748fbc062bf7ed/Libraries/Interaction/JSEventLoopWatchdog.js
+ *
+ * Only the part of a stall inside the transaction counts toward its measurements.
  */
 export const stallTrackingIntegration = ({
   minimumStallThresholdMs = 50,
@@ -153,9 +155,13 @@ export const stallTrackingIntegration = ({
     let longestStallTime = 0;
     for (const stall of stalls) {
       if (stall.startTimestamp < endTimestamp && stallEnd(stall) > startTimestamp) {
+        const stallTime =
+          stall.durationMs -
+          Math.max(0, startTimestamp - stall.startTimestamp) * 1000 -
+          Math.max(0, stallEnd(stall) - endTimestamp) * 1000;
         stallCount += 1;
-        totalStallTime += stall.durationMs;
-        longestStallTime = Math.max(longestStallTime, stall.durationMs);
+        totalStallTime += stallTime;
+        longestStallTime = Math.max(longestStallTime, stallTime);
       }
     }
 
@@ -224,7 +230,12 @@ const observeLongTasks = (
   try {
     // Reading the lazy global loads the RN module, and `supportedEntryTypes` calls into native code.
     const { PerformanceObserver, performance } = RN_GLOBAL_OBJ;
-    if (!performance || !PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
+    // `supportedEntryTypes` always lists `longtask`, but only the bridgeless runtime scheduler reports long tasks.
+    if (
+      RN_GLOBAL_OBJ.RN$Bridgeless !== true ||
+      !performance ||
+      !PerformanceObserver?.supportedEntryTypes?.includes('longtask')
+    ) {
       return undefined;
     }
 

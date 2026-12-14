@@ -1,6 +1,6 @@
 import type { Event, Span } from '@sentry/core';
 
-import { getClient, startInactiveSpan, timestampInSeconds } from '@sentry/core';
+import { getClient, startIdleSpan, startInactiveSpan, timestampInSeconds } from '@sentry/core';
 
 import type { TestClient } from '../../../mocks/client';
 
@@ -55,11 +55,14 @@ describe('stallTrackingIntegration with long tasks', () => {
     return client?.eventQueue.find(event => event.type === 'transaction');
   };
 
-  const stallMeasurements = (event: Event | undefined): Record<string, number | undefined> => ({
-    count: event?.measurements?.stall_count?.value,
-    total: event?.measurements?.stall_total_time?.value,
-    longest: event?.measurements?.stall_longest_time?.value,
-  });
+  const expectStalls = (
+    event: Event | undefined,
+    expected: { count: number; total: number; longest: number },
+  ): void => {
+    expect(event?.measurements?.stall_count?.value).toBe(expected.count);
+    expect(event?.measurements?.stall_total_time?.value).toBeCloseTo(expected.total, 3);
+    expect(event?.measurements?.stall_longest_time?.value).toBeCloseTo(expected.longest, 3);
+  };
 
   beforeEach(() => {
     jest.spyOn(performance, 'now').mockReturnValue(PERFORMANCE_NOW_MS);
@@ -69,11 +72,13 @@ describe('stallTrackingIntegration with long tasks', () => {
     FakePerformanceObserver.supportedEntryTypes = ['longtask'];
     FakePerformanceObserver.instances = [];
     RN_GLOBAL_OBJ.PerformanceObserver = FakePerformanceObserver;
+    RN_GLOBAL_OBJ.RN$Bridgeless = true;
   });
 
   afterEach(() => {
     getClient()?.close();
     delete RN_GLOBAL_OBJ.PerformanceObserver;
+    RN_GLOBAL_OBJ.RN$Bridgeless = undefined;
     jest.restoreAllMocks();
     jest.useRealTimers();
   });
@@ -88,20 +93,50 @@ describe('stallTrackingIntegration with long tasks', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('adds the long tasks that overlap the transaction as stall measurements', async () => {
+  it('adds the parts of the long tasks inside the transaction as stall measurements', async () => {
     setup();
     const transaction = startTransaction(1_000);
 
     observer().emit(
       { startTime: 700, duration: 200 },
       { startTime: 900, duration: 300 },
-      { startTime: 1_400, duration: 100 },
+      { startTime: 1_400, duration: 150 },
       { startTime: 1_900, duration: 400 },
       { startTime: 2_000, duration: 300 },
     );
     transaction.end(at(2_000));
 
-    expect(stallMeasurements(await sentTransaction())).toEqual({ count: 3, total: 800, longest: 400 });
+    expectStalls(await sentTransaction(), { count: 3, total: 450, longest: 200 });
+  });
+
+  it('measures stalls only up to the trimmed end of an idle transaction', async () => {
+    setup();
+    const transaction = startIdleSpan({ name: 'Screen', startTime: at(1_000) });
+    startInactiveSpan({ name: 'child', parentSpan: transaction, startTime: at(1_100) }).end(at(1_500));
+
+    observer().emit(
+      { startTime: 1_200, duration: 100 },
+      { startTime: 1_450, duration: 100 },
+      { startTime: 2_000, duration: 300 },
+    );
+    transaction.end(at(3_000));
+
+    const event = await sentTransaction();
+    expect(event?.timestamp).toBeCloseTo(at(1_500), 6);
+    expectStalls(event, { count: 2, total: 150, longest: 100 });
+  });
+
+  it('keeps at most 1000 stalls', async () => {
+    setup();
+    const transaction = startTransaction(1_000);
+
+    observer().emit(
+      { startTime: 1_000, duration: 100 },
+      ...Array.from({ length: 1_000 }, (_, i) => ({ startTime: 1_200 + i, duration: 50 })),
+    );
+    transaction.end(at(5_000));
+
+    expectStalls(await sentTransaction(), { count: 1_000, total: 50_000, longest: 50 });
   });
 
   it('ignores long tasks shorter than minimumStallThresholdMs', async () => {
@@ -111,7 +146,7 @@ describe('stallTrackingIntegration with long tasks', () => {
     observer().emit({ startTime: 1_100, duration: 99 }, { startTime: 1_300, duration: 100 });
     transaction.end(at(2_000));
 
-    expect(stallMeasurements(await sentTransaction())).toEqual({ count: 1, total: 100, longest: 100 });
+    expectStalls(await sentTransaction(), { count: 1, total: 100, longest: 100 });
   });
 
   it('reads the long tasks that are not delivered yet when the transaction ends', async () => {
@@ -121,7 +156,7 @@ describe('stallTrackingIntegration with long tasks', () => {
 
     transaction.end(at(2_000));
 
-    expect(stallMeasurements(await sentTransaction())).toEqual({ count: 1, total: 250, longest: 250 });
+    expectStalls(await sentTransaction(), { count: 1, total: 250, longest: 250 });
   });
 
   it('adds zero measurements when no long task overlaps the transaction', async () => {
@@ -130,7 +165,7 @@ describe('stallTrackingIntegration with long tasks', () => {
 
     transaction.end(at(2_000));
 
-    expect(stallMeasurements(await sentTransaction())).toEqual({ count: 0, total: 0, longest: 0 });
+    expectStalls(await sentTransaction(), { count: 0, total: 0, longest: 0 });
   });
 
   it('does not keep the long tasks that are reported when no transaction runs', async () => {
@@ -139,7 +174,7 @@ describe('stallTrackingIntegration with long tasks', () => {
 
     startTransaction(1_000).end(at(2_000));
 
-    expect(stallMeasurements(await sentTransaction())).toEqual({ count: 0, total: 0, longest: 0 });
+    expectStalls(await sentTransaction(), { count: 0, total: 0, longest: 0 });
   });
 
   it('measures each transaction separately when transactions overlap', async () => {
@@ -154,8 +189,8 @@ describe('stallTrackingIntegration with long tasks', () => {
     await getClient<TestClient>()?.flush();
 
     const [firstEvent, secondEvent] = getClient<TestClient>()!.eventQueue;
-    expect(stallMeasurements(firstEvent)).toEqual({ count: 2, total: 300, longest: 200 });
-    expect(stallMeasurements(secondEvent)).toEqual({ count: 2, total: 500, longest: 300 });
+    expectStalls(firstEvent, { count: 2, total: 300, longest: 200 });
+    expectStalls(secondEvent, { count: 2, total: 500, longest: 300 });
   });
 
   it('disconnects the observer when the client closes', async () => {
@@ -169,6 +204,17 @@ describe('stallTrackingIntegration with long tasks', () => {
   it('runs the timer when React Native does not report long tasks', () => {
     jest.useFakeTimers({ doNotFake: ['Date', 'performance'] });
     FakePerformanceObserver.supportedEntryTypes = ['mark', 'measure'];
+    setup();
+
+    startTransaction(1_000);
+
+    expect(FakePerformanceObserver.instances).toHaveLength(0);
+    expect(jest.getTimerCount()).toBe(1);
+  });
+
+  it('runs the timer when React Native does not run in bridgeless mode', () => {
+    jest.useFakeTimers({ doNotFake: ['Date', 'performance'] });
+    RN_GLOBAL_OBJ.RN$Bridgeless = undefined;
     setup();
 
     startTransaction(1_000);

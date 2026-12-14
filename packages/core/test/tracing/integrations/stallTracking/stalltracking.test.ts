@@ -136,14 +136,18 @@ describe('StallTracking', () => {
     expectStallMeasurements(client.event?.measurements);
   });
 
-  it('Stall tracking measures stalls up to a custom endTimestamp', async () => {
-    startSpanManual({ name: 'Stall will happen during this span' }, (rootSpan: Span | undefined) => {
-      rootSpan!.end(timestampInSeconds() - 1);
+  it('Stall tracking ignores stalls after a custom endTimestamp', async () => {
+    startSpanManual({ name: 'Stall will happen after the end of this span' }, (rootSpan: Span | undefined) => {
+      const endTimestamp = timestampInSeconds();
+      expensiveOperation();
+      jest.runOnlyPendingTimers();
+      rootSpan!.end(endTimestamp);
     });
 
     await client.flush();
 
     expectStallMeasurements(client.event?.measurements);
+    expect(client.event?.measurements?.stall_count.value).toBe(0);
   });
 
   it('Stall tracking supports endTimestamp that is from the last span', async () => {

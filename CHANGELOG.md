@@ -21,8 +21,8 @@
   });
   ```
 
-- On React Native 0.82 and newer, `stallTrackingIntegration` measures stalls with the long tasks that React Native reports, instead of a JS timer ([#7225](https://github.com/getsentry/sentry-react-native/pull/7225))
-  - A stall is now a long task of at least `minimumStallThresholdMs` (default 50 ms), so `stall_count`, `stall_total_time` and `stall_longest_time` can be higher than before. Older React Native versions keep the timer.
+- On React Native 0.82 and newer in bridgeless mode, `stallTrackingIntegration` measures stalls with the long tasks that React Native reports, instead of a JS timer ([#7225](https://github.com/getsentry/sentry-react-native/pull/7225))
+  - A stall is now a long task of at least `minimumStallThresholdMs` (default 50 ms), so `stall_count`, `stall_total_time` and `stall_longest_time` can be higher than before. Only the part of a stall inside the transaction counts. Other environments keep the timer.
 
 ### Fixes
 
