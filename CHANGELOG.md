@@ -11,6 +11,15 @@
 ### Features
 
 - Add `clearFeatureFlags()` to `featureFlagsIntegration` to remove all feature flags from the JavaScript scope and the native SDKs, for example after an account switch ([#7206](https://github.com/getsentry/sentry-react-native/pull/7206))
+- Add the `captureThresholdMs` option to `longTaskIntegration` to capture a warning event with the breadcrumbs for each long task that reaches the threshold ([#7147](https://github.com/getsentry/sentry-react-native/pull/7147))
+  - The events are off by default. Each event has the breadcrumbs up to the end of the task, Sentry groups the events by the route at the start of the task, and an app launch captures at most 10 of these events.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    integrations: [Sentry.longTaskIntegration({ captureThresholdMs: 1000 })],
+  });
+  ```
 
 ### Fixes
 

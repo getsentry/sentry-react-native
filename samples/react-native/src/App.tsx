@@ -160,7 +160,7 @@ Sentry.init({
       }),
       Sentry.extraErrorDataIntegration(),
       // Lower than the 200 ms default so the sample reports more long tasks.
-      Sentry.longTaskIntegration({ minDurationMs: 100, spans: true }),
+      Sentry.longTaskIntegration({ minDurationMs: 100, spans: true, captureThresholdMs: 1000 }),
       sampleFeatureFlagsIntegration,
       sampleTurboModuleContextIntegration,
     );

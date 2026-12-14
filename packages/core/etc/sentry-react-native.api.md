@@ -739,6 +739,7 @@ export const longTaskIntegration: (options?: LongTaskOptions) => Integration;
 
 // @public
 export interface LongTaskOptions {
+    captureThresholdMs?: number;
     minDurationMs?: number;
     sampleRate?: number;
     spans?: boolean;
