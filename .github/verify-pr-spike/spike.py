@@ -7,11 +7,13 @@ reverse-applied) and with it, rebuilding `packages/core` in between so each APK
 bundles its own JavaScript, then runs the flow in $VERIFY_FLOW on each build
 with the run ids the workflow passes in. Records timings, disk usage and bundle
 checks. After each flow it reads the ids of the error events the app sent from
-the device log, and with $VERIFY_TRANSACTIONS set to `true` the ids of its
-transactions too; the `outputs` step hands them to the fetch job, one
-comma-separated list per side and kind. With $VERIFY_LINKS_ONLY set to `true` a
-side needs no event id, and each side's UTC flow start and end are recorded and
-printed in the summary instead, for a person to look its metrics up by hand.
+the device log: the JavaScript SDK's, from the sample's beforeSend line, and the
+ones sentry-java captured natively, such as a JVM crash, from its debug line.
+With $VERIFY_TRANSACTIONS set to `true` it reads the ids of its transactions
+too; the `outputs` step hands them to the fetch job, one comma-separated list
+per side and kind. With $VERIFY_LINKS_ONLY set to `true` a side needs no event
+id, and each side's UTC flow start and end are recorded and printed in the
+summary instead, for a person to look its metrics up by hand.
 
 Each subcommand is one workflow step. Results go to $RUNNER_TEMP/verify-pr-spike,
 which the workflow uploads.
@@ -29,6 +31,7 @@ import time
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TypedDict
 
 # The `ref` checkout: the code under test. This script comes from main.
 REPO = Path(os.environ["VERIFY_REF_DIR"]).resolve()
@@ -73,6 +76,14 @@ SEND_WAIT_SECONDS = 30
 # The sample's beforeSend log line (samples/react-native/src/App.tsx), one per
 # error event the JavaScript SDK sends.
 BEFORE_SEND_EVENT_ID = re.compile(r"'Event beforeSend:', '([0-9a-f]{32})'")
+# sentry-java's debug line for each event it captures natively (a JVM crash, a
+# native capture call), with the sample's `"debug": true`. JavaScript events
+# reach sentry-java as envelopes and don't log it.
+NATIVE_CAPTURE_EVENT_ID = re.compile(r"D Sentry\s*: Capturing event: ([0-9a-f]{32})")
+# sentry-java's line right before a crash's capture line, on the same thread.
+UNCAUGHT_EXCEPTION = re.compile(r"I Sentry\s*: Uncaught exception received\.")
+# A logcat threadtime line: date, time, pid, tid, then level, tag and message.
+LOGCAT_LINE = re.compile(r"\S+ \S+\s+(\d+)\s+(\d+) (.*)")
 # The sample's beforeSendTransaction log line, one per transaction the
 # JavaScript SDK sends.
 BEFORE_SEND_TRANSACTION_ID = re.compile(r"'Transaction beforeSend:', '([0-9a-f]{32})'")
@@ -257,6 +268,31 @@ def logged_ids(pattern, logcat):
     return list(dict.fromkeys(pattern.findall(logcat)))
 
 
+class NativeEvent(TypedDict):
+    event_id: str
+    # The line right before the capture line on its thread is sentry-java's
+    # uncaught exception line, as for a JVM crash.
+    after_uncaught_exception: bool
+
+
+def native_events(logcat: str, js_ids: list[str]) -> list[NativeEvent]:
+    """Events sentry-java captured natively, in order, without duplicates or js_ids."""
+    # The last line of each (pid, tid).
+    previous: dict[tuple[str, str], str] = {}
+    found: dict[str, NativeEvent] = {}
+    for line in logcat.splitlines():
+        match = LOGCAT_LINE.fullmatch(line.rstrip())
+        if not match:
+            continue
+        pid, tid, message = match.groups()
+        capture = NATIVE_CAPTURE_EVENT_ID.fullmatch(message)
+        if capture and capture[1] not in js_ids and capture[1] not in found:
+            after_uncaught = UNCAUGHT_EXCEPTION.fullmatch(previous.get((pid, tid), "")) is not None
+            found[capture[1]] = {"event_id": capture[1], "after_uncaught_exception": after_uncaught}
+        previous[(pid, tid)] = message
+    return list(found.values())
+
+
 def run_side(side: str, results: dict[str, dict[str, object]]) -> int:
     pr = os.environ["VERIFY_PR"]
     # Set by the workflow from github.run_id; the fetch job expects the same.
@@ -304,7 +340,12 @@ def run_side(side: str, results: dict[str, dict[str, object]]) -> int:
     (run_dir / f"{run_id}.logcat").write_text(logcat, encoding="utf-8")
     record["logcat_run_id_lines"] = logcat.count(run_id)
     record["logcat_envelopes_sent"] = logcat.count("Envelope sent successfully")
-    record["event_ids"] = logged_ids(BEFORE_SEND_EVENT_ID, logcat)
+    js_ids = logged_ids(BEFORE_SEND_EVENT_ID, logcat)
+    native = native_events(logcat, js_ids)
+    record["event_ids"] = js_ids + [event["event_id"] for event in native]
+    # Only when there are some, so a run without them records what it did before.
+    if native:
+        record["native_event_ids"] = native
     if TRANSACTIONS:
         record["transaction_ids"] = logged_ids(BEFORE_SEND_TRANSACTION_ID, logcat)
     with (run_dir / "screencap.png").open("wb") as png:
