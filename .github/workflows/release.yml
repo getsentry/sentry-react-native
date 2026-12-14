@@ -35,7 +35,7 @@ jobs:
 
       - run: npm i -g corepack
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           package-manager-cache: false
           node-version: 22
@@ -43,7 +43,7 @@ jobs:
           cache-dependency-path: yarn.lock
 
       - name: Prepare release
-        uses: getsentry/craft@8a44f9201773f8c162ba046c9ac1b068de2a5386 # 3.14.1
+        uses: getsentry/craft@d11a39bc97f2be871fa700a034dfb821596e2dba # 3.17.0
         env:
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
         with:

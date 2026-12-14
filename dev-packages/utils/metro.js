@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const exclusionList = require('metro-config/src/defaults/exclusionList');
 
@@ -19,6 +20,24 @@ const getBlockList = (monorepoPackages, excludedPackages) => {
     .flat();
 };
 
+/**
+ * Returns the `@sentry/*` packages installed both in the sample app and in a monorepo package.
+ *
+ * Yarn installs dependencies per workspace (`nmHoistingLimits: workspaces`), so without blocking
+ * one of the copies the sample app would bundle the Sentry JavaScript SDK twice.
+ */
+const getDuplicateSentryPackages = (projectRoot, monorepoPackages) => {
+  const listSentryPackages = root => {
+    const scopeDir = path.join(root, 'node_modules', '@sentry');
+    return fs.existsSync(scopeDir) ? fs.readdirSync(scopeDir).map(name => `@sentry/${name}`) : [];
+  };
+
+  const samplePackages = new Set(listSentryPackages(projectRoot));
+  return Object.values(monorepoPackages)
+    .flatMap(listSentryPackages)
+    .filter(name => samplePackages.has(name));
+};
+
 const withMonorepo = config => {
   const projectRoot = config.projectRoot;
   if (!projectRoot) {
@@ -34,7 +53,11 @@ const withMonorepo = config => {
     ...((Array.isArray(config.resolver.blockList) && config.resolver.blockList) ||
       (!!config.resolver.blockList && [config.resolver.blockList]) ||
       []),
-    ...getBlockList(monorepoPackages, ['react-native', 'react']),
+    ...getBlockList(monorepoPackages, [
+      'react-native',
+      'react',
+      ...getDuplicateSentryPackages(projectRoot, monorepoPackages),
+    ]),
     new RegExp(`${projectRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[/\\\\]android[/\\\\].*`), // Required for Windows in order to run the Sample.
   ];
   config.resolver.blockList = exclusionList(blockList);
