@@ -13,10 +13,11 @@ run-name: "verify-pr iOS #${{ inputs.pr }}"
 # native iOS files, CocoaPods runs again before the "with" build where the pod's
 # file set, its definition or its codegen spec changed, and the "with" build is
 # incremental. It fails when the two apps' JavaScript bundles are the same for a
-# change under packages/core/src, or their native code is the same for a native
-# iOS change. Then it runs the `flow` from the ref branch on each side, on one
-# simulator, and reads each side's JavaScript error event ids from the unified
-# log's `'Event beforeSend:', '<id>'` lines into results.json and the summary.
+# change under packages/core/src, or when the "with" build didn't compile each
+# native iOS file the diff changes. Then it runs the `flow` from the ref branch
+# on each side, on one simulator, and reads each side's JavaScript error event
+# ids from the unified log's `'Event beforeSend:', '<id>'` lines into
+# results.json and the summary.
 # Its step logic is in .github/verify-pr-ios-spike/probe.py, from the main
 # checkout.
 #
@@ -70,7 +71,7 @@ jobs:
   build:
     name: Build and run without and with the PR
     runs-on: macos-26-xlarge
-    timeout-minutes: 120
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
@@ -183,7 +184,7 @@ jobs:
       - name: Build with the PR (incremental)
         run: python3 "$PROBE" build with
 
-      - name: Check the two apps differ where the PR does
+      - name: Check each app is built from its side of the PR
         run: python3 "$PROBE" check-apps
 
       - name: Disk after builds

@@ -8,9 +8,11 @@ with it, rebuilding `packages/core` before each side so each app bundles its own
 JavaScript. When the diff has native iOS files, CocoaPods runs again before the
 "with" build where the pod's file set or its codegen spec changed, and the
 "with" build is incremental, so each app is built from its own side's native
-code. Then it checks that the two apps differ where the diff says they should,
-and runs the flow in $VERIFY_FLOW on each, on one simulator, with the run ids
-the workflow passes in. After each flow it reads the ids of the JavaScript error
+code. Then it checks that the two apps differ where the diff says they should:
+the JavaScript bundle for a change under packages/core/src, and, for native iOS
+files, that the "with" build compiled each of them. Then it runs the flow in
+$VERIFY_FLOW on each side, on one simulator, with the run ids the workflow
+passes in. After each flow it reads the ids of the JavaScript error
 events the app sent from the unified log's `'Event beforeSend:'` lines. The
 events are read back from Sentry by verify-pr-spike.yml's fetch-only mode.
 
@@ -65,6 +67,8 @@ PATCH_PATHS = (
 NATIVE_IOS_DIRS = (f"{CORE}/ios/", f"{CORE}/cpp/")
 NATIVE_IOS_EXCLUDED = (f"{CORE}/ios/include/",)
 NATIVE_IOS_SUFFIXES = (".h", ".m", ".mm", ".swift", ".cpp")
+# The native files xcodebuild compiles itself; a header is compiled with them.
+COMPILED_SUFFIXES = (".m", ".mm", ".swift", ".cpp")
 POD_DEFINITION = (f"{CORE}/RNSentry.podspec", f"{CORE}/scripts/sentry_utils.rb")
 # The New Architecture codegen spec (package.json `codegenConfig.jsSrcsDir`).
 # CocoaPods generates its native code, so a change needs `pod install` again.
@@ -227,6 +231,8 @@ def cmd_revert(_args):
     changes = [line.split("\t") for line in status]
     files = [change[-1] for change in changes]
     native = [change[-1] for change in changes if any(is_native_ios(p) for p in change[1:])]
+    # The native files that exist with the PR: not deleted.
+    native_with = [change[-1] for change in changes if change[0] != "D" and is_native_ios(change[-1])]
     # Pod install again before the "with" build when the pod's file set, its
     # definition or its codegen spec differs between the sides.
     pod_reasons = []
@@ -244,6 +250,7 @@ def cmd_revert(_args):
         "files": files,
         "changes_core_src": any(f.startswith(CORE_SRC) for f in files),
         "native_ios_files": native,
+        "native_ios_files_with": native_with,
         "pod_install_again": pod_reasons,
     }
     save(results)
@@ -274,15 +281,19 @@ def cmd_pods(args):
 
 
 def compiled_sources(log):
-    """The RNSentry sources xcodebuild compiled, from its raw log."""
-    # The pod's sources show through the sample's node_modules symlink or as
-    # packages/core, depending on how CocoaPods resolved the path.
-    found = re.findall(
-        r"^(?:CompileC|SwiftCompile|CompileSwift) .*? "
-        r"(\S*/(?:packages/core|node_modules/@sentry/react-native)/(?:ios|cpp)/\S+)",
-        log, re.M,
-    )
-    return sorted({Path(path).name for path in found})
+    """The RNSentry sources xcodebuild compiled, from its raw log, as paths under packages/core."""
+    found = set()
+    for line in log.splitlines():
+        if not line.startswith(("CompileC ", "SwiftCompile ", "CompileSwift ")):
+            continue
+        # The pod's sources show through the sample's node_modules symlink or as
+        # packages/core, depending on how CocoaPods resolved the path. One
+        # SwiftCompile line can list several files.
+        found.update(re.findall(
+            r"(?<!\S)\S*/(?:packages/core|node_modules/@sentry/react-native)/((?:ios|cpp)/\S+)(?!\S)",
+            line,
+        ))
+    return sorted(f"{CORE}/{path}" for path in found if path.endswith(COMPILED_SUFFIXES))
 
 
 def app_digests(app):
@@ -321,7 +332,11 @@ def cmd_build(args):
         "compiled_rnsentry_sources": compiled_sources(log),
         # xcodebuild escapes the spaces in a phase name.
         "ran_bundle_phase": bool(re.search(r"^PhaseScriptExecution Bundle(?:\\ | )React", log, re.M)),
-        "linked_app": bool(re.search(r"^Ld \S*/sentryreactnativesample\.app/sentryreactnativesample ", log, re.M)),
+        # The app's executable is linked per architecture, then combined.
+        "linked_app": bool(re.search(
+            r"^Ld \S*/sentryreactnativesample\.build/Objects-normal/\S+/Binary/sentryreactnativesample ",
+            log, re.M,
+        )),
     })
     results["apps"][side] = app_digests(OUT / f"{side}.app")
     save(results)
@@ -336,14 +351,24 @@ def cmd_check_apps(_args):
         "executable": apps["without"]["executable_sha256"] != apps["with"]["executable_sha256"],
         "native": apps["without"]["native_sha256"] != apps["with"]["native_sha256"],
     }
+    # Recorded only: a relink changes the executable even when nothing was
+    # compiled (#7138's JavaScript-only diff), so these hashes prove nothing.
     apps["differ"] = differ
+    # The "with" build must have compiled each native file the diff leaves on
+    # that side, so the "with" app runs the PR's native code.
+    changed = sorted(f for f in patch["native_ios_files_with"] if f.endswith(COMPILED_SUFFIXES))
+    compiled = set(results["builds"]["with"]["compiled_rnsentry_sources"])
+    apps["native_files_not_compiled_with"] = [f for f in changed if f not in compiled]
     save(results)
-    print(json.dumps(differ, indent=2))
+    print(json.dumps(apps, indent=2))
     failures = []
     if patch["changes_core_src"] and not differ["bundle"]:
         failures.append(f"the PR changes files under {CORE_SRC} but both apps bundle the same JavaScript")
-    if patch["native_ios_files"] and not differ["native"]:
-        failures.append("the PR changes native iOS files but both apps have the same native code")
+    if apps["native_files_not_compiled_with"]:
+        failures.append(
+            "the build with the PR didn't compile these changed native files: "
+            + ", ".join(apps["native_files_not_compiled_with"])
+        )
     if failures:
         sys.exit("; ".join(failures))
 
