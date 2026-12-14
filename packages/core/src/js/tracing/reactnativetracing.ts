@@ -6,6 +6,7 @@ import { debug, getClient } from '@sentry/core';
 import { isExpoFetchEnabled, isResourceTimingSupported, isWeb } from '../utils/environment';
 import { getDevServer } from './../integrations/debugsymbolicatorutils';
 import { getTransactionEventDiscardReason } from './onSpanEndUtils';
+import { observePerformanceApiSpans } from './performanceApiSpans';
 import { addDefaultOpForSpanFrom, addThreadInfoToSpan, defaultIdleOptions } from './span';
 
 export const INTEGRATION_NAME = 'ReactNativeTracing';
@@ -55,6 +56,17 @@ export interface ReactNativeTracingOptions {
   enableHTTPTimings: boolean;
 
   /**
+   * Spans created from `performance.mark()` and `performance.measure()` calls are not emitted
+   * if their names match strings or regular expressions in this array.
+   *
+   * By default, the SDK adds each `mark` and `measure` entry that overlaps a transaction as a child span.
+   * Requires React Native 0.82 or newer.
+   *
+   * @default []
+   */
+  ignorePerformanceApiSpans: Array<string | RegExp>;
+
+  /**
    * A callback which is called before a span for a navigation is started.
    * It receives the options passed to `startSpan`, and expects to return an updated options object.
    */
@@ -80,6 +92,7 @@ export const defaultReactNativeTracingOptions: ReactNativeTracingOptions = {
   traceFetch: false,
   traceXHR: true,
   enableHTTPTimings: true,
+  ignorePerformanceApiSpans: [],
 };
 
 export type ReactNativeTracingState = {
@@ -137,6 +150,8 @@ export const reactNativeTracingIntegration = (
 
   finalOptions.shouldCreateSpanForRequest = finalShouldCreateSpanForRequest;
 
+  let addPerformanceApiSpans: ((event: Event) => void) | undefined;
+
   const setup = (client: Client): void => {
     addDefaultOpForSpanFrom(client);
     addThreadInfoToSpan(client);
@@ -159,6 +174,8 @@ export const reactNativeTracingIntegration = (
       traceXHR: finalOptions.traceXHR,
       enableHTTPTimings: finalOptions.enableHTTPTimings,
     });
+
+    addPerformanceApiSpans = observePerformanceApiSpans(client, finalOptions.ignorePerformanceApiSpans);
   };
 
   const processEvent = (event: Event, _hint: EventHint, _client: Client): Event | null => {
@@ -171,6 +188,7 @@ export const reactNativeTracingIntegration = (
         // `recordDroppedEvent` here to avoid double-counting in client reports.
         return null;
       }
+      addPerformanceApiSpans?.(event);
     }
 
     if (event.contexts && state.currentRoute) {

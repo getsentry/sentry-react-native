@@ -56,7 +56,7 @@ type TextEncoder = {
   };
 };
 
-type PerformanceEntry = { startTime: number; duration: number };
+type PerformanceEntry = { name?: string; entryType?: string; startTime: number; duration: number };
 
 type PerformanceObserver = {
   new (callback: (list: { getEntries(): ReadonlyArray<PerformanceEntry> }) => void): {

@@ -21,6 +21,16 @@
   });
   ```
 
+- Add `performance.mark()` and `performance.measure()` calls that overlap a transaction as `mark` and `measure` child spans on React Native 0.82 and newer ([#7229](https://github.com/getsentry/sentry-react-native/pull/7229))
+  - Use the `ignorePerformanceApiSpans` option of `reactNativeTracingIntegration` to drop spans by name.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    integrations: [Sentry.reactNativeTracingIntegration({ ignorePerformanceApiSpans: ['myMark', /^lib:/] })],
+  });
+  ```
+
 ### Fixes
 
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
