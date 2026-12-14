@@ -1,0 +1,25 @@
+# The app is already running, launched by probe.py with the run tags and its
+# stdout captured. A JavaScript error event as the control, then a native crash.
+appId: io.sentry.reactnative.sample
+---
+- extendedWaitUntil:
+    visible:
+      id: 'errors-tab-icon'
+    timeout: 60000
+- tapOn:
+    id: 'errors-tab-icon'
+- scrollUntilVisible:
+    element: 'Capture exception'
+    direction: DOWN
+    timeout: 15000
+- tapOn: 'Capture exception'
+- scrollUntilVisible:
+    element: 'Native Crash'
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: before-crash
+- tapOn: 'Native Crash'
+- extendedWaitUntil:
+    notVisible: 'Native Crash'
+    timeout: 15000
+- takeScreenshot: after-crash

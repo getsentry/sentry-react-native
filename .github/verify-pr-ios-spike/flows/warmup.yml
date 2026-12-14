@@ -1,0 +1,8 @@
+# Starts Maestro's iOS driver before the scenario, as the sample workflow's
+# warm-up step does, on Settings so the sample's first launch is the probe's.
+appId: com.apple.Preferences
+---
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 5000
+- stopApp
