@@ -10,8 +10,9 @@ run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metr
 # JavaScript, and runs the `flow` from the ref branch on each. It holds no
 # secrets. Its step logic is in .github/verify-pr-spike/spike.py, from the main
 # checkout. It hands the fetch job only the ids of each side's error events,
-# read from the sample's `'Event beforeSend:', '<id>'` device log lines, and a
-# side without one fails. With `transactions` set, it also hands over the ids of
+# read from the sample's `'Event beforeSend:', '<id>'` device log lines and from
+# sentry-java's `Capturing event: <id>` lines for events it captures natively,
+# and a side without one fails. With `transactions` set, it also hands over the ids of
 # each side's transactions, from the `'Transaction beforeSend:', '<id>'` lines;
 # then each side needs a transaction and error events are optional.
 #
@@ -20,7 +21,9 @@ run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metr
 # event id against a fixed pattern before any request, builds the run ids
 # itself from github.run_id, and refuses any event whose verify.run_id differs.
 # For each error event it keeps the exception, the kept tags and processing
-# errors, and the level, message, fingerprint, contexts and breadcrumbs.
+# errors, and the level, message, fingerprint, contexts and breadcrumbs. For each
+# transaction it keeps its name, its own span, every child span, its measurements
+# (each one's value and unit), the kept tags and processing errors.
 #
 # Fetch-only mode: with `fetch_run_id` set, the build job is skipped and the
 # fetch job reads the error events given in `fetch_without_ids` and
@@ -435,6 +438,8 @@ jobs:
           )
           # The transaction's own span and its trace id, from contexts.trace.
           TRACE_FIELDS = ("op", "status", "span_id", "trace_id", "data")
+          # Each measurement's fields under comparison, as Sentry stored them.
+          MEASUREMENT_FIELDS = ("value", "unit")
           # Each breadcrumb's fields under comparison, as Sentry stored them.
           BREADCRUMB_FIELDS = ("type", "category", "level", "message", "data", "timestamp")
           # The event's message, from logentry.
@@ -672,11 +677,20 @@ jobs:
               return add_tags_and_errors(summary, source, event_id, run_id, tags, raw, detail)
 
 
+          def measurements(raw):
+              """Each measurement by name, with its value and unit."""
+              return {
+                  name: {field: measurement.get(field) for field in MEASUREMENT_FIELDS}
+                  for name, measurement in (raw.get("measurements") or {}).items()
+                  if isinstance(measurement, dict)
+              }
+
+
           def summarize_transaction(event_id, run_id, raw, detail_status, detail):
               """A transaction's fields under comparison, after checking both responses are this run's.
 
-              The name, its own span from contexts.trace, and every child span, all from /json/
-              as Sentry stored them, in stored order.
+              The name, its own span from contexts.trace, every child span in stored order, and
+              its measurements, all from /json/ as Sentry stored them.
               """
               tags = checked_raw_tags(event_id, run_id, raw)
               if raw.get("type") != "transaction":
@@ -688,12 +702,14 @@ jobs:
                   "transaction": raw.get("transaction"),
                   "trace": {field: trace.get(field) for field in TRACE_FIELDS},
                   "spans": [{field: span.get(field) for field in SPAN_FIELDS} for span in raw.get("spans") or []],
+                  "measurements": measurements(raw),
               }
               source = {
                   "event_id": JSON_ENDPOINT,
                   "transaction": JSON_ENDPOINT,
                   "trace": JSON_ENDPOINT,
                   "spans": JSON_ENDPOINT,
+                  "measurements": JSON_ENDPOINT,
               }
               return add_tags_and_errors(summary, source, event_id, run_id, tags, raw, detail)
 
