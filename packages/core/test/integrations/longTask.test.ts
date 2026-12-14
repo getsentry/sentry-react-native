@@ -4,6 +4,7 @@ import {
   addBreadcrumb,
   captureMessage,
   createTransport,
+  dedupeIntegration,
   getClient,
   resolvedSyncPromise,
   startIdleSpan,
@@ -684,6 +685,7 @@ describe('longTaskIntegration', () => {
       nowMs = 0;
       jest.spyOn(performance, 'now').mockImplementation(() => nowMs);
       jest.spyOn(Date, 'now').mockImplementation(() => START_MS + nowMs);
+      (AppState as { currentState: string }).currentState = 'active';
     });
 
     it('captures a warning event for each long task at or above captureThresholdMs', async () => {
@@ -695,7 +697,7 @@ describe('longTaskIntegration', () => {
       expect(await sentEvents()).toEqual([
         expect.objectContaining({
           level: 'warning',
-          message: 'JS thread blocked',
+          message: 'JS thread blocked for 1500 ms',
           timestamp: (START_MS + 4_500) / 1000,
           fingerprint: ['long-task'],
           contexts: expect.objectContaining({ long_task: { duration_ms: 1_500 } }),
@@ -768,10 +770,44 @@ describe('longTaskIntegration', () => {
       expect(beforeSendMetric).not.toHaveBeenCalled();
     });
 
+    it('adds the foreground state at the start of the task', async () => {
+      (AppState as { currentState: string }).currentState = 'background';
+      setup({ captureThresholdMs: 1_000 });
+
+      advanceTo(5_000);
+      const listener = (AppState.addEventListener as jest.Mock).mock.calls.at(-1)?.[1];
+      listener('active');
+      advanceTo(10_000);
+      observer().emitEntries({ startTime: 1_000, duration: 1_000 }, { startTime: 6_000, duration: 1_000 });
+
+      expect(await sentEvents()).toEqual([
+        expect.objectContaining({ contexts: expect.objectContaining({ app: { in_foreground: false } }) }),
+        expect.objectContaining({ contexts: expect.objectContaining({ app: { in_foreground: true } }) }),
+      ]);
+    });
+
+    it('sends the long tasks of one route with the default dedupe integration', async () => {
+      setup(undefined, { integrations: [dedupeIntegration(), longTaskIntegration({ captureThresholdMs: 1_000 })] });
+      getClient<ReactNativeClient>()?.emit('currentRouteChange', 'Home');
+
+      advanceTo(10_000);
+      observer().emitEntries(
+        { startTime: 1_000, duration: 1_000 },
+        { startTime: 3_000, duration: 1_200 },
+        { startTime: 5_000, duration: 1_400 },
+      );
+
+      expect((await sentEvents()).map(({ message }) => message)).toEqual([
+        'JS thread blocked for 1000 ms',
+        'JS thread blocked for 1200 ms',
+        'JS thread blocked for 1400 ms',
+      ]);
+    });
+
     it('captures at most 10 events per launch', async () => {
       setup({ captureThresholdMs: 1_000 });
 
-      observer().emit(...Array.from({ length: 11 }, () => 1_000));
+      observer().emit(...Array.from({ length: 11 }, (_, i) => 1_000 + i));
 
       expect(await sentEvents()).toHaveLength(10);
       expect(beforeSendMetric).toHaveBeenCalledTimes(11);

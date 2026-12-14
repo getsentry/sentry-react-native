@@ -84,6 +84,12 @@ export interface LongTaskOptions {
    * The event has the breadcrumbs up to the end of the task, for example Redux actions, HTTP requests
    * and navigation, and Sentry groups the events by the route at the start of the task.
    * An app launch captures at most 10 of these events. Without this option, the SDK captures no events.
+   *
+   * The scope keeps only the newest `maxBreadcrumbs` breadcrumbs. React Native can deliver a long task late,
+   * so the breadcrumbs added after the task and before the delivery push out the older breadcrumbs.
+   *
+   * `sampleRate` also applies to these events, so an unsampled app launch captures none.
+   * With `enableJsHangTracking`, the SDK also reports a long block as a separate JS hang error.
    */
   captureThresholdMs?: number;
 }
@@ -171,8 +177,13 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
         (client as ReactNativeClient).on('currentRouteChange', (routeId: string) => {
           push(routes, { timestamp: timestampInSeconds(), value: routeId });
         });
+        const appStates: Change<AppStateStatus>[] = [{ timestamp: -Infinity, value: AppState.currentState }];
+        const appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
+          push(appStates, { timestamp: timestampInSeconds(), value: state });
+        });
+        client.on('close', () => appStateSubscription.remove());
 
-        metricReporter = reportMetrics ? createMetricReporter(client, routes) : undefined;
+        metricReporter = reportMetrics ? createMetricReporter(client, routes, appStates) : undefined;
 
         const record = (entries: ReadonlyArray<{ startTime: number; duration: number }>, openRootSpan?: Span): void => {
           // Entry times use the `performance.now()` clock. Converting them relative to now matches the SDK
@@ -191,7 +202,12 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
               capturedEvents++;
               // Breadcrumbs use the `Date.now()` clock, which can drift from the SDK clock.
               const endDateTimestamp = nowDateSeconds - (nowMs - startTime - duration) / 1000;
-              captureLongTaskEvent(valueAt(routes, startTimestamp), duration, endDateTimestamp);
+              captureLongTaskEvent({
+                route: valueAt(routes, startTimestamp),
+                inForeground: inForegroundAt(appStates, startTimestamp),
+                durationMs: duration,
+                endDateTimestamp,
+              });
             }
             if (duration < minDurationMs) {
               continue;
@@ -301,16 +317,30 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
 /**
  * The event is captured when React Native delivers the entry, so its timestamp is set to the end of the task.
  */
-const captureLongTaskEvent = (route: string | undefined, durationMs: number, endDateTimestamp: number): void => {
+const captureLongTaskEvent = ({
+  route,
+  inForeground,
+  durationMs,
+  endDateTimestamp,
+}: {
+  route: string | undefined;
+  inForeground: boolean | undefined;
+  durationMs: number;
+  endDateTimestamp: number;
+}): void => {
   captureEvent(
     {
       level: 'warning',
-      message: EVENT_MESSAGE,
+      // The events have no stack, so `dedupeIntegration` drops an event with the same message as the previous one.
+      message: `${EVENT_MESSAGE} for ${Math.round(durationMs)} ms`,
       timestamp: endDateTimestamp,
       fingerprint: route ? [EVENT_FINGERPRINT, route] : [EVENT_FINGERPRINT],
       contexts: {
         long_task: { duration_ms: durationMs },
-        ...(route && { app: { view_names: [route] } }),
+        app: {
+          ...(route && { view_names: [route] }),
+          ...(inForeground !== undefined && { in_foreground: inForeground }),
+        },
       },
     },
     { data: { [LONG_TASK_EVENT_HINT]: true } },
@@ -321,8 +351,11 @@ const captureLongTaskEvent = (route: string | undefined, durationMs: number, end
  * React Native delivers long task entries with idle priority, which can be long after the task ends.
  * The reporter reads the context from its history at the start time of the task.
  */
-const createMetricReporter = (client: Client, routes: Change<string>[]): MetricReporter => {
-  const appStates: Change<AppStateStatus>[] = [{ timestamp: -Infinity, value: AppState.currentState }];
+const createMetricReporter = (
+  client: Client,
+  routes: Change<string>[],
+  appStates: Change<AppStateStatus>[],
+): MetricReporter => {
   const rootSpans: RootSpanRecord[] = [];
   let waitingForAppStartEnd: LongTaskMetric[] | undefined = [];
   // The phase covers only the first app start of the JS runtime.
@@ -336,9 +369,9 @@ const createMetricReporter = (client: Client, routes: Change<string>[]): MetricR
       attributes[ATTRIBUTE_ROUTE_ID] = route;
     }
 
-    const appState = valueAt(appStates, startTimestamp);
-    if (appState && appState !== 'unknown') {
-      attributes['app.in_foreground'] = appState === 'active';
+    const inForeground = inForegroundAt(appStates, startTimestamp);
+    if (inForeground !== undefined) {
+      attributes['app.in_foreground'] = inForeground;
     }
 
     if (appStartEndMs !== undefined) {
@@ -367,9 +400,6 @@ const createMetricReporter = (client: Client, routes: Change<string>[]): MetricR
     appStartEndMs = timestampMs;
     reportWaitingForAppStartEnd();
   });
-  const appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
-    push(appStates, { timestamp: timestampInSeconds(), value: state });
-  });
   client.on('spanStart', (span: Span) => {
     if (isRootSpan(span)) {
       push(rootSpans, { span });
@@ -394,10 +424,7 @@ const createMetricReporter = (client: Client, routes: Change<string>[]): MetricR
       _INTERNAL_flushMetricsBuffer(client);
     }
   });
-  client.on('close', () => {
-    appStateSubscription.remove();
-    clearTimeout(appStartEndDeadline);
-  });
+  client.on('close', () => clearTimeout(appStartEndDeadline));
 
   return {
     report: longTask => {
@@ -429,6 +456,11 @@ const valueAt = <T>(changes: Change<T>[], timestamp: number): T | undefined => {
     }
   }
   return undefined;
+};
+
+const inForegroundAt = (appStates: Change<AppStateStatus>[], timestamp: number): boolean | undefined => {
+  const appState = valueAt(appStates, timestamp);
+  return appState && appState !== 'unknown' ? appState === 'active' : undefined;
 };
 
 const rootSpanAt = (records: RootSpanRecord[], timestamp: number): Span | undefined => {
