@@ -14,7 +14,7 @@
 
 ### Fixes
 
-- Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7220](https://github.com/getsentry/sentry-react-native/issues/7220))
+- Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7222](https://github.com/getsentry/sentry-react-native/pull/7222))
 
 ### Dependencies
 
