@@ -159,6 +159,19 @@ describe('stallTrackingIntegration with long tasks', () => {
     expectStalls(await sentTransaction(), { count: 1, total: 250, longest: 250 });
   });
 
+  it('adds the delivered stalls when reading the pending long tasks fails', async () => {
+    setup();
+    const transaction = startTransaction(1_000);
+    observer().emit({ startTime: 1_200, duration: 100 });
+    observer().takeRecords.mockImplementationOnce(() => {
+      throw new Error('Native error');
+    });
+
+    transaction.end(at(2_000));
+
+    expectStalls(await sentTransaction(), { count: 1, total: 100, longest: 100 });
+  });
+
   it('adds zero measurements when no long task overlaps the transaction', async () => {
     setup();
     const transaction = startTransaction(1_000);

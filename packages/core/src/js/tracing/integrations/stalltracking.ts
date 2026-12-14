@@ -251,7 +251,13 @@ const observeLongTasks = (
     const observer = new PerformanceObserver(list => record(list.getEntries()));
     observer.observe({ type: 'longtask' });
     client.on('close', () => observer.disconnect());
-    return () => record(observer.takeRecords());
+    return () => {
+      try {
+        record(observer.takeRecords());
+      } catch (error) {
+        debug.warn(`[${INTEGRATION_NAME}] Failed to read pending long tasks.`, error);
+      }
+    };
   } catch (error) {
     debug.warn(`[${INTEGRATION_NAME}] Failed to observe long tasks, the SDK uses a timer instead.`, error);
     return undefined;
