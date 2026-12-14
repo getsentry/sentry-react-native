@@ -43,7 +43,7 @@ jobs:
           cache-dependency-path: yarn.lock
 
       - name: Prepare release
-        uses: getsentry/craft@8a44f9201773f8c162ba046c9ac1b068de2a5386 # 3.14.1
+        uses: getsentry/craft@d11a39bc97f2be871fa700a034dfb821596e2dba # 3.17.0
         env:
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
         with:
