@@ -12,6 +12,10 @@
 
 - Add `clearFeatureFlags()` to `featureFlagsIntegration` to remove all feature flags from the JavaScript scope and the native SDKs, for example after an account switch ([#7206](https://github.com/getsentry/sentry-react-native/pull/7206))
 
+### Fixes
+
+- Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7220](https://github.com/getsentry/sentry-react-native/issues/7220))
+
 ### Dependencies
 
 - Bump Android SDK from v8.67.0 to v8.68.0 ([#7207](https://github.com/getsentry/sentry-react-native/pull/7207))
