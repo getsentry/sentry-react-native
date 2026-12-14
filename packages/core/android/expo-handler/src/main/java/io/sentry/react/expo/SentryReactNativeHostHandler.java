@@ -22,8 +22,9 @@ import io.sentry.util.HintUtils;
  * handler is registered, so the exception never reaches Java's {@code UncaughtExceptionHandler}
  * which Sentry relies on for crash capture.
  *
- * <p>This handler captures those exceptions directly via {@code Sentry.captureException} with an
- * unhandled mechanism, ensuring they appear as crashes in Sentry.
+ * <p>This handler captures those exceptions with an unhandled mechanism, so they appear as crashes
+ * in Sentry. Without expo-updates, it also waits until the crash is stored and then rethrows the
+ * exception. With expo-updates, it only captures it, because expo-updates may recover.
  */
 public class SentryReactNativeHostHandler implements ReactNativeHostHandler {
 

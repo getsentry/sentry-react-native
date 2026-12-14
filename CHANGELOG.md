@@ -14,7 +14,7 @@
 
 ### Fixes
 
-- Fix native Android crashes being lost or only sent on a later launch in Expo apps without `expo-updates`, and report them as `fatal` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
+- In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
 
 ### Dependencies
 
