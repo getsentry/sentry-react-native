@@ -90,7 +90,7 @@ export {
   withProfiler,
 } from '@sentry/react';
 
-export { logger, consoleLoggingIntegration, type FeatureFlagsIntegration, metrics } from '@sentry/browser';
+export { logger, consoleLoggingIntegration, metrics } from '@sentry/browser';
 
 export * from './integrations/exports';
 

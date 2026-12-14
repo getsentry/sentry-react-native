@@ -37,6 +37,7 @@ export interface Spec extends TurboModule {
   setExtra(key: string, value: string): void;
   setTag(key: string, value: string): void;
   addFeatureFlag(name: string, value: boolean): void;
+  clearFeatureFlags(): void;
   setAttribute(key: string, value: string): void;
   setAttributes(attributes: UnsafeObject): void;
   removeAttribute(key: string): void;

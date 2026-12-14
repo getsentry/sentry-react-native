@@ -815,6 +815,8 @@ RCT_EXPORT_METHOD(addFeatureFlag : (NSString *)name value : (BOOL)value)
     [RNSentryInternalWrapper addFeatureFlag:name value:value];
 }
 
+RCT_EXPORT_METHOD(clearFeatureFlags) { [RNSentryInternalWrapper clearFeatureFlags]; }
+
 RCT_EXPORT_METHOD(setAttribute : (NSString *)key value : (NSString *)value)
 {
     [SentrySDKWrapper configureScope:^(

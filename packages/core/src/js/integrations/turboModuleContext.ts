@@ -111,6 +111,7 @@ const RNSENTRY_SKIP = [
   'removeContext',
   'setTag',
   'addFeatureFlag',
+  'clearFeatureFlags',
   'setExtra',
   'setUser',
   'addBreadcrumb',

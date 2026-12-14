@@ -112,6 +112,33 @@ const ErrorsScreen = (_props: Props) => {
           }}
         />
         <Button
+          title="Switch feature flags account"
+          onPress={() => {
+            // Simulates an in-app account switch. verify-pr scenarios use it.
+            const flags = Sentry.getClient()?.getIntegrationByName<
+              Sentry.FeatureFlagsIntegration & { clearFeatureFlags?: () => void }
+            >('FeatureFlags');
+            if (!flags) {
+              console.log('verify-pr flags: integration missing');
+              return;
+            }
+            flags.addFeatureFlag('flag-a-only', true);
+            flags.addFeatureFlag('shared-flag', true);
+            if (flags.clearFeatureFlags) {
+              flags.clearFeatureFlags();
+            } else {
+              Sentry.getCurrentScope().setContext('flags', null);
+            }
+            flags.addFeatureFlag('shared-flag', false);
+            flags.addFeatureFlag('flag-b-only', true);
+            console.log(
+              `verify-pr flags switched, clear=${
+                flags.clearFeatureFlags ? 'clearFeatureFlags' : 'setContext'
+              }`,
+            );
+          }}
+        />
+        <Button
           title="Capture exception with cause"
           onPress={() => {
             const error = new Error('Captured exception');

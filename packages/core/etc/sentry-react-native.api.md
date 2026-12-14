@@ -38,7 +38,7 @@ import { Event as Event_2 } from '@sentry/core';
 import type { EventHint } from '@sentry/core';
 import { Exception } from '@sentry/core';
 import { extraErrorDataIntegration } from '@sentry/react';
-import { FeatureFlagsIntegration } from '@sentry/browser';
+import { FeatureFlagsIntegration as FeatureFlagsIntegration_2 } from '@sentry/browser';
 import type { FeedbackFormData } from '@sentry/core';
 import { functionToStringIntegration } from '@sentry/react';
 import { getActiveSpan } from '@sentry/core';
@@ -412,7 +412,10 @@ export function extendAppStart(): void;
 
 export { extraErrorDataIntegration }
 
-export { FeatureFlagsIntegration }
+// @public
+export interface FeatureFlagsIntegration extends FeatureFlagsIntegration_2 {
+    clearFeatureFlags(): void;
+}
 
 // @public
 export const featureFlagsIntegration: () => FeatureFlagsIntegration;

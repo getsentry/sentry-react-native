@@ -1,8 +1,6 @@
-import type { FeatureFlagsIntegration } from '@sentry/core';
-
 import { getCurrentScope } from '@sentry/core';
 
-import { featureFlagsIntegration } from '../../src/js/integrations/featureFlags';
+import { featureFlagsIntegration, type FeatureFlagsIntegration } from '../../src/js/integrations/featureFlags';
 import { NATIVE } from '../../src/js/wrapper';
 
 jest.mock('../../src/js/wrapper');
@@ -58,6 +56,38 @@ describe('Feature Flags Integration', () => {
     expect(() => integration.addFeatureFlag('my-flag', true)).not.toThrow();
     expect(getCurrentScope().getScopeData().contexts.flags).toEqual({
       values: [{ flag: 'my-flag', result: true }],
+    });
+  });
+
+  describe('clearFeatureFlags', () => {
+    it('removes the flags from the JavaScript scope', () => {
+      integration.addFeatureFlag('my-flag', true);
+      integration.clearFeatureFlags();
+      expect(getCurrentScope().getScopeData().contexts.flags).toBeUndefined();
+    });
+
+    it('clears the flags in the native SDK', () => {
+      integration.clearFeatureFlags();
+      expect(NATIVE.clearFeatureFlags).toHaveBeenCalledOnce();
+    });
+
+    it('buffers only the flags added after the clear', () => {
+      integration.addFeatureFlag('old-flag', true);
+      integration.clearFeatureFlags();
+      integration.addFeatureFlag('new-flag', false);
+      expect(getCurrentScope().getScopeData().contexts.flags).toEqual({
+        values: [{ flag: 'new-flag', result: false }],
+      });
+    });
+
+    it('does not throw and still clears the JS scope when the native clear fails', () => {
+      (NATIVE.clearFeatureFlags as jest.Mock).mockImplementationOnce(() => {
+        throw new Error('Native module is not available');
+      });
+      integration.addFeatureFlag('my-flag', true);
+
+      expect(() => integration.clearFeatureFlags()).not.toThrow();
+      expect(getCurrentScope().getScopeData().contexts.flags).toBeUndefined();
     });
   });
 });
