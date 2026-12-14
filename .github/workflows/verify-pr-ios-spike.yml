@@ -1,50 +1,115 @@
 name: verify-pr iOS spike
+run-name: "verify-pr iOS #${{ inputs.pr }}"
 
-# Probe for an iOS verify-pr job, next to the Android verify-pr-spike.yml. Started
-# by hand on main. One job, no secrets, no with/without comparison and no fetch
-# job: it builds samples/react-native from main for the iOS simulator (Release,
-# New Architecture) with the sample workflow's build steps, then runs one
-# scenario on a simulator: a JavaScript error event, a native crash, a relaunch
-# and a 5 s wait. The app keeps the sample's DSN, so its events go to the
-# sentry-sdks test org, tagged with verify.run_id gh<run id>-ios.
+# Test workflow for an iOS verify-pr run, next to the Android verify-pr-spike.yml.
+# Started by hand on main; the workflow file and its script always come from
+# main, whatever `ref` is.
 #
-# The step logic is in .github/verify-pr-ios-spike/probe.py. It launches the app
-# itself with `simctl launch --stdout --stderr`, because sentry-cocoa's debug
-# output goes to stdout until the React Native SDK moves it to NSLog, and
-# Maestro's own launchApp drops stdout. Maestro only taps. The uploaded artifact
-# has the app's unified log, its stdout and stderr per launch, Maestro's output
-# and screenshots, and results.json with the time of each phase and the runner.
+# One job on a macOS runner, with no secrets and no cache writes. It checks out
+# `ref` in ref/ and main's .github in main/. It builds samples/react-native for
+# the iOS simulator (Release, New Architecture) without the PR (its packages/core
+# diff from `base_sha` reverse-applied) and with it, rebuilding packages/core
+# before each side so each app bundles its own JavaScript. When the diff has
+# native iOS files, CocoaPods runs again before the "with" build where the pod's
+# file set, its definition or its codegen spec changed, and the "with" build is
+# incremental. It fails when the two apps' JavaScript bundles are the same for a
+# change under packages/core/src, or their native code is the same for a native
+# iOS change. Then it runs the `flow` from the ref branch on each side, on one
+# simulator, and reads each side's JavaScript error event ids from the unified
+# log's `'Event beforeSend:', '<id>'` lines into results.json and the summary.
+# Its step logic is in .github/verify-pr-ios-spike/probe.py, from the main
+# checkout.
+#
+# There is no fetch job. verify-pr-spike.yml's fetch-only mode reads the events,
+# with `fetch_run_id` set to this run's id: both workflows tag the sides
+# gh<run id>-without and gh<run id>-with.
+#
+# The script launches the app itself with `simctl launch --stdout --stderr` and
+# the run tags as launch arguments, so a later step can read sentry-cocoa's
+# stdout, which Maestro's launchApp drops. A flow for this workflow doesn't
+# launch the app on iOS: it starts by waiting for the Errors tab.
 
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to build, matching verify/[A-Za-z0-9._-]+
+        required: true
+        type: string
+      pr:
+        description: Number of the PR under test
+        required: true
+        type: string
+      base_sha:
+        description: The PR's base commit; the build reverse-applies the diff from it to `ref` (40 hex characters)
+        required: true
+        type: string
+      flow:
+        description: Maestro flow on `ref` to run, matching .agents/skills/verify-pr/flows/<path>.yml
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+# Runs for the same `pr` share a group, so a newer one cancels the one in progress.
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-pr-${{ inputs.pr }}
   cancel-in-progress: true
 
 env:
-  MAESTRO_VERSION: "2.13.0"
+  # The sample workflow's Maestro.
+  MAESTRO_VERSION: "2.14.0"
   MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000
   SENTRY_DISABLE_AUTO_UPLOAD: "true"
   RN_SENTRY_POD_NAME: RNSentry
-  # The image's default Xcode, pinned so a new default doesn't change the probe.
+  # The image's default Xcode, pinned so a new default doesn't change the run.
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-  PROBE: .github/verify-pr-ios-spike/probe.py
 
 jobs:
-  probe:
-    name: Build and run on the iOS simulator
+  build:
+    name: Build and run without and with the PR
     runs-on: macos-26-xlarge
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
+    env:
+      # The script comes from main, the code under test from ref.
+      PROBE: ${{ github.workspace }}/main/.github/verify-pr-ios-spike/probe.py
+      VERIFY_REF_DIR: ${{ github.workspace }}/ref
+      VERIFY_PR: ${{ inputs.pr }}
+      VERIFY_FLOW: ${{ inputs.flow }}
+      BASE_SHA: ${{ inputs.base_sha }}
+      RUN_ID_WITHOUT: gh${{ github.run_id }}-without
+      RUN_ID_WITH: gh${{ github.run_id }}-with
     steps:
+      # Only .github: the script and its warm-up flow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
+          path: main
+          sparse-checkout: .github
           persist-credentials: false
+
+      - name: Validate the inputs
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_PR: ${{ inputs.pr }}
+          INPUT_BASE_SHA: ${{ inputs.base_sha }}
+          INPUT_FLOW: ${{ inputs.flow }}
+        run: python3 "$PROBE" validate
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          path: ref
+          persist-credentials: false
+
+      - name: Check the flow is on the ref branch
+        run: python3 "$PROBE" flow
+
+      - name: Fail if the Sentry token is in this job
+        run: python3 "$PROBE" no-token
 
       - name: Mark job start
         run: python3 "$PROBE" mark job_start
@@ -55,23 +120,20 @@ jobs:
       - name: Disk at start
         run: python3 "$PROBE" disk start
 
-      # From here to "Build iOS App": the build-ios job of sample-application.yml.
       - name: Enable Corepack
         run: corepack enable
 
+      # No yarn or bundler cache: the run starts on main but builds branch code,
+      # and other workflows on main restore those caches.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           package-manager-cache: false
           node-version: 22
-          cache: "yarn"
-          cache-dependency-path: yarn.lock
 
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
-          working-directory: samples/react-native
+          working-directory: ref/samples/react-native
           ruby-version: "3.3.0"
-          bundler-cache: true
-          cache-version: 1
 
       - name: Setup Global Xcode Tools
         run: brew install xcbeautify
@@ -85,46 +147,52 @@ jobs:
         run: python3 "$PROBE" mark setup_done
 
       - name: Install SDK Dependencies
+        working-directory: ref
         run: yarn install
 
       - name: Build SDK
+        working-directory: ref
         run: yarn build
 
       - name: Mark SDK built
         run: python3 "$PROBE" mark sdk_built
 
-      - name: Install App Pods
-        working-directory: samples/react-native
-        env:
-          ENABLE_PROD: "1"
-          ENABLE_NEW_ARCH: "1"
-        run: ./scripts/pod-install.sh
+      - name: Reverse-apply the PR
+        run: python3 "$PROBE" revert
 
-      - name: Mark pods done
-        run: python3 "$PROBE" mark pods_done
+      - name: Build packages/core without the PR
+        working-directory: ref/packages/core
+        run: yarn build
 
-      # Without the sample workflow's set-dsn-ios.mjs, which points the app at a
-      # local mock server: the probe keeps the sample's DSN.
-      - name: Build iOS App
-        working-directory: samples/react-native
-        env:
-          # Fix for Xcode 26+ with MetalToolchain: use default Xcode toolchain to avoid
-          # missing Swift compatibility libraries (swiftCompatibility56, etc.)
-          # See: https://github.com/actions/runner-images/issues/13135
-          TOOLCHAINS: com.apple.dt.toolchain.XcodeDefault
-          CONFIG: Release
-        run: ./scripts/build-ios.sh
+      - name: Install pods without the PR
+        run: python3 "$PROBE" pods without
 
-      - name: Mark app built
-        run: python3 "$PROBE" mark app_built
+      - name: Build without the PR (clean)
+        run: python3 "$PROBE" build without
 
-      - name: Disk after build
-        run: python3 "$PROBE" disk after_build
+      - name: Restore the PR
+        run: python3 "$PROBE" restore
+
+      - name: Build packages/core with the PR
+        working-directory: ref/packages/core
+        run: yarn build
+
+      - name: Install pods with the PR, if the pod changed
+        run: python3 "$PROBE" pods with
+
+      - name: Build with the PR (incremental)
+        run: python3 "$PROBE" build with
+
+      - name: Check the two apps differ where the PR does
+        run: python3 "$PROBE" check-apps
+
+      - name: Disk after builds
+        run: python3 "$PROBE" disk after_builds
 
       - name: Boot the simulator
         run: python3 "$PROBE" boot
 
-      - name: Run the scenario
+      - name: Run the flow without and with the PR
         run: python3 "$PROBE" run
 
       - name: Summary
@@ -136,5 +204,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: verify-pr-ios-spike
-          path: ${{ runner.temp }}/verify-pr-ios-spike
+          path: |
+            ${{ runner.temp }}/verify-pr-ios-spike
+            !${{ runner.temp }}/verify-pr-ios-spike/*.app
           retention-days: 14
