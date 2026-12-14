@@ -1,0 +1,140 @@
+name: verify-pr iOS spike
+
+# Probe for an iOS verify-pr job, next to the Android verify-pr-spike.yml. Started
+# by hand on main. One job, no secrets, no with/without comparison and no fetch
+# job: it builds samples/react-native from main for the iOS simulator (Release,
+# New Architecture) with the sample workflow's build steps, then runs one
+# scenario on a simulator: a JavaScript error event, a native crash, a relaunch
+# and a 5 s wait. The app keeps the sample's DSN, so its events go to the
+# sentry-sdks test org, tagged with verify.run_id gh<run id>-ios.
+#
+# The step logic is in .github/verify-pr-ios-spike/probe.py. It launches the app
+# itself with `simctl launch --stdout --stderr`, because sentry-cocoa's debug
+# output goes to stdout until the React Native SDK moves it to NSLog, and
+# Maestro's own launchApp drops stdout. Maestro only taps. The uploaded artifact
+# has the app's unified log, its stdout and stderr per launch, Maestro's output
+# and screenshots, and results.json with the time of each phase and the runner.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  MAESTRO_VERSION: "2.13.0"
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000
+  SENTRY_DISABLE_AUTO_UPLOAD: "true"
+  RN_SENTRY_POD_NAME: RNSentry
+  # The image's default Xcode, pinned so a new default doesn't change the probe.
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  PROBE: .github/verify-pr-ios-spike/probe.py
+
+jobs:
+  probe:
+    name: Build and run on the iOS simulator
+    runs-on: macos-26-xlarge
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mark job start
+        run: python3 "$PROBE" mark job_start
+
+      - name: Record the runner
+        run: python3 "$PROBE" runner-info
+
+      - name: Disk at start
+        run: python3 "$PROBE" disk start
+
+      # From here to "Build iOS App": the build-ios job of sample-application.yml.
+      - name: Enable Corepack
+        run: corepack enable
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          package-manager-cache: false
+          node-version: 22
+          cache: "yarn"
+          cache-dependency-path: yarn.lock
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          working-directory: samples/react-native
+          ruby-version: "3.3.0"
+          bundler-cache: true
+          cache-version: 1
+
+      - name: Setup Global Xcode Tools
+        run: brew install xcbeautify
+
+      - name: Install Maestro
+        uses: dniHze/maestro-test-action@bda8a93211c86d0a05b7a4597c5ad134566fbde4 # pin@v1.0.0
+        with:
+          version: ${{ env.MAESTRO_VERSION }}
+
+      - name: Mark setup done
+        run: python3 "$PROBE" mark setup_done
+
+      - name: Install SDK Dependencies
+        run: yarn install
+
+      - name: Build SDK
+        run: yarn build
+
+      - name: Mark SDK built
+        run: python3 "$PROBE" mark sdk_built
+
+      - name: Install App Pods
+        working-directory: samples/react-native
+        env:
+          ENABLE_PROD: "1"
+          ENABLE_NEW_ARCH: "1"
+        run: ./scripts/pod-install.sh
+
+      - name: Mark pods done
+        run: python3 "$PROBE" mark pods_done
+
+      # Without the sample workflow's set-dsn-ios.mjs, which points the app at a
+      # local mock server: the probe keeps the sample's DSN.
+      - name: Build iOS App
+        working-directory: samples/react-native
+        env:
+          # Fix for Xcode 26+ with MetalToolchain: use default Xcode toolchain to avoid
+          # missing Swift compatibility libraries (swiftCompatibility56, etc.)
+          # See: https://github.com/actions/runner-images/issues/13135
+          TOOLCHAINS: com.apple.dt.toolchain.XcodeDefault
+          CONFIG: Release
+        run: ./scripts/build-ios.sh
+
+      - name: Mark app built
+        run: python3 "$PROBE" mark app_built
+
+      - name: Disk after build
+        run: python3 "$PROBE" disk after_build
+
+      - name: Boot the simulator
+        run: python3 "$PROBE" boot
+
+      - name: Run the scenario
+        run: python3 "$PROBE" run
+
+      - name: Summary
+        if: ${{ always() }}
+        run: python3 "$PROBE" summary
+
+      - name: Upload results, logs and Maestro output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verify-pr-ios-spike
+          path: ${{ runner.temp }}/verify-pr-ios-spike
+          retention-days: 14
