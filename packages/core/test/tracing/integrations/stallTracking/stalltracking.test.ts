@@ -136,14 +136,14 @@ describe('StallTracking', () => {
     expectStallMeasurements(client.event?.measurements);
   });
 
-  it('Stall tracking returns null on a custom endTimestamp that is not near now', async () => {
+  it('Stall tracking measures stalls up to a custom endTimestamp', async () => {
     startSpanManual({ name: 'Stall will happen during this span' }, (rootSpan: Span | undefined) => {
       rootSpan!.end(timestampInSeconds() - 1);
     });
 
     await client.flush();
 
-    expect(client.event?.measurements).toBeUndefined();
+    expectStallMeasurements(client.event?.measurements);
   });
 
   it('Stall tracking supports endTimestamp that is from the last span', async () => {
@@ -160,22 +160,6 @@ describe('StallTracking', () => {
     await client.flush();
 
     expectStallMeasurements(client.event?.measurements);
-  });
-
-  it('Stall tracking rejects custom endTimestamp that is far from now and not equal to the last child end', async () => {
-    const rootSpan = startIdleSpan({ name: 'Stall will happen during this span' });
-    let childSpanEnd: number | undefined = undefined;
-    startSpanManual({ name: 'This is a child of the active span' }, (childSpan: Span | undefined) => {
-      childSpanEnd = timestampInSeconds() + 10;
-      childSpan!.end(childSpanEnd);
-      jest.runOnlyPendingTimers();
-    });
-    jest.runOnlyPendingTimers();
-    rootSpan.end(childSpanEnd! + 20);
-
-    await client.flush();
-
-    expect(client.event?.measurements).toBeUndefined();
   });
 
   it('Stall tracking ignores unfinished spans in normal transactions', async () => {

@@ -21,6 +21,9 @@
   });
   ```
 
+- On React Native 0.82 and newer, `stallTrackingIntegration` measures stalls with the long tasks that React Native reports, instead of a JS timer ([#7225](https://github.com/getsentry/sentry-react-native/pull/7225))
+  - A stall is now a long task of at least `minimumStallThresholdMs` (default 50 ms), so `stall_count`, `stall_total_time` and `stall_longest_time` can be higher than before. Older React Native versions keep the timer.
+
 ### Fixes
 
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
