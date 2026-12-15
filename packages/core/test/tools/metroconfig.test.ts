@@ -1,6 +1,8 @@
 import type { getDefaultConfig } from 'expo/metro-config';
 import type { MetroConfig } from 'metro';
 
+import * as fs from 'fs';
+import * as path from 'path';
 import * as process from 'process';
 
 import type { SentryExpoConfigOptions } from '../../src/js/tools/metroconfig';
@@ -210,19 +212,46 @@ describe('metroconfig', () => {
       const config = withSentryFramesCollapsed({ symbolicator: { customizeFrame: originalCustomizeFrame } });
 
       const customizeFrame = config.symbolicator?.customizeFrame;
-      await customizeFrame?.(createMockSentryInstrumentMetroFrame());
+      await customizeFrame?.(createMockMetroFrame('/app/index.js'));
 
       expect(config.symbolicator?.customizeFrame).not.toBe(originalCustomizeFrame);
       expect(originalCustomizeFrame).toHaveBeenCalledTimes(1);
     });
 
-    test('collapses sentry instrument frames', async () => {
+    // Resolved from the installed package, so the test fails if `@sentry/core` is no longer under `node_modules/@sentry/core`.
+    test.each([
+      ['cjs', require.resolve('@sentry/core')],
+      ['esm', path.join(path.dirname(require.resolve('@sentry/core')), '..', 'esm', 'instrument', 'console.js')],
+    ])('collapses the installed @sentry/core %s files', async (_build, file) => {
       const config = withSentryFramesCollapsed({});
 
-      const customizeFrame = config.symbolicator?.customizeFrame;
-      const customizedFrame = await customizeFrame?.(createMockSentryInstrumentMetroFrame());
+      const customizedFrame = await config.symbolicator?.customizeFrame?.(createMockMetroFrame(file));
+
+      expect(fs.existsSync(file)).toBe(true);
+      expect(customizedFrame?.collapse).toBe(true);
+    });
+
+    test('collapses sentry internal frames with Windows path separators', async () => {
+      const config = withSentryFramesCollapsed({});
+
+      const customizedFrame = await config.symbolicator?.customizeFrame?.(
+        createMockMetroFrame('C:\\app\\node_modules\\@sentry\\core\\build\\esm\\instrument\\console.js'),
+      );
 
       expect(customizedFrame?.collapse).toBe(true);
+    });
+
+    test.each([
+      '/app/src/instrument/console.js',
+      '/app/node_modules/other/build/esm/utils/debug-logger.js',
+      '/app/node_modules/@sentry/react/build/esm/errorboundary.js',
+      '/app/node_modules/@sentry/core-extra/index.js',
+    ])('does not collapse %s', async file => {
+      const config = withSentryFramesCollapsed({});
+
+      const customizedFrame = await config.symbolicator?.customizeFrame?.(createMockMetroFrame(file));
+
+      expect(customizedFrame?.collapse).toBe(false);
     });
   });
 
@@ -908,6 +937,6 @@ describe('metroconfig', () => {
 });
 
 // function create mock metro frame
-function createMockSentryInstrumentMetroFrame(): MetroFrame {
-  return { file: 'node_modules/@sentry/core/cjs/instrument.js' };
+function createMockMetroFrame(file: string): MetroFrame {
+  return { file };
 }
