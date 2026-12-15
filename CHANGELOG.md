@@ -28,7 +28,7 @@
 
 ### Dependencies
 
-- Bump JavaScript SDK from v10.78.0 to v10.78.1 ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
+- Bump JavaScript SDK from v10.78.0 to v10.78.1 ([#7231](https://github.com/getsentry/sentry-react-native/pull/7231))
   - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#10781)
   - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.0...10.78.1)
 - Bump Android SDK from v8.67.0 to v8.68.0 ([#7207](https://github.com/getsentry/sentry-react-native/pull/7207))
