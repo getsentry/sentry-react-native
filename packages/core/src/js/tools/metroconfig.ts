@@ -479,10 +479,9 @@ type MetroCustomizeFrameReturnValue =
   | undefined;
 
 /**
- * Matches the `@sentry/core` files that wrap the global `console`.
+ * Matches `@sentry/core` files, such as the wrappers of `console` and `fetch`.
  */
-const SENTRY_INTERNAL_FRAME_RE =
-  /node_modules[\\/]@sentry[\\/]core[\\/]build[\\/](esm|cjs)[\\/](instrument[\\/]console|utils[\\/]debug-logger)\.js$/;
+const SENTRY_INTERNAL_FRAME_RE = /node_modules[\\/]@sentry[\\/]core[\\/]/;
 
 /**
  * Collapses Sentry internal frames from the stack trace view in LogBox.

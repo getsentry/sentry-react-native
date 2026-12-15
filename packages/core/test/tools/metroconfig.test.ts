@@ -218,16 +218,11 @@ describe('metroconfig', () => {
       expect(originalCustomizeFrame).toHaveBeenCalledTimes(1);
     });
 
-    // Resolved from the installed package, so the test fails when `@sentry/core` moves these files.
-    const sentryCoreBuildDir = path.join(path.dirname(require.resolve('@sentry/core')), '..');
-
+    // Resolved from the installed package, so the test fails if `@sentry/core` is no longer under `node_modules/@sentry/core`.
     test.each([
-      'esm/instrument/console.js',
-      'esm/utils/debug-logger.js',
-      'cjs/instrument/console.js',
-      'cjs/utils/debug-logger.js',
-    ])('collapses the installed @sentry/core file %s', async relativePath => {
-      const file = path.join(sentryCoreBuildDir, relativePath);
+      ['cjs', require.resolve('@sentry/core')],
+      ['esm', path.join(path.dirname(require.resolve('@sentry/core')), '..', 'esm', 'instrument', 'console.js')],
+    ])('collapses the installed @sentry/core %s files', async (_build, file) => {
       const config = withSentryFramesCollapsed({});
 
       const customizedFrame = await config.symbolicator?.customizeFrame?.(createMockMetroFrame(file));
@@ -249,7 +244,8 @@ describe('metroconfig', () => {
     test.each([
       '/app/src/instrument/console.js',
       '/app/node_modules/other/build/esm/utils/debug-logger.js',
-      '/app/node_modules/@sentry/core/build/esm/client.js',
+      '/app/node_modules/@sentry/react/build/esm/errorboundary.js',
+      '/app/node_modules/@sentry/core-extra/index.js',
     ])('does not collapse %s', async file => {
       const config = withSentryFramesCollapsed({});
 
