@@ -21,7 +21,6 @@ import {
   SPAN_STATUS_OK,
   spanToJSON,
   startInactiveSpan,
-  timestampInSeconds,
   uuid4,
 } from '@sentry/core';
 
@@ -30,12 +29,6 @@ import { RN_GLOBAL_OBJ } from '../utils/worldwide';
 export const defaultTransactionSource: TransactionSource = 'component';
 export const customTransactionSource: TransactionSource = 'custom';
 
-/**
- * A margin of error of 50ms is allowed for the async native bridge call.
- * Anything larger would reduce the accuracy of our frames measurements.
- */
-export const MARGIN_OF_ERROR_SECONDS = 0.05;
-
 const timeOriginMilliseconds = Date.now();
 
 /**
@@ -43,16 +36,6 @@ const timeOriginMilliseconds = Date.now();
  */
 export function getTimeOriginMilliseconds(): number {
   return timeOriginMilliseconds;
-}
-
-/**
- * Determines if the timestamp is now or within the specified margin of error from now.
- */
-export function isNearToNow(timestamp: number | undefined): boolean {
-  if (!timestamp) {
-    return false;
-  }
-  return Math.abs(timestampInSeconds() - timestamp) <= MARGIN_OF_ERROR_SECONDS;
 }
 
 /**

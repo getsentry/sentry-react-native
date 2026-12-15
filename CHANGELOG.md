@@ -21,6 +21,10 @@
   });
   ```
 
+- On React Native 0.82 and newer in bridgeless mode, `stallTrackingIntegration` measures stalls with the long tasks that React Native reports, instead of a JS timer ([#7225](https://github.com/getsentry/sentry-react-native/pull/7225))
+  - A stall is now a long task of at least `minimumStallThresholdMs` (default 50 ms). Many short tasks in a row no longer count as a stall, and a long task counts with its full duration. `stall_count`, `stall_total_time` and `stall_longest_time` can be higher or lower than before and are not comparable with earlier SDK versions, so you may need to adjust alerts and dashboards that use them. Long tasks that start while the app is not active do not count. Other environments keep the timer.
+  - In all environments, only the part of a stall inside the transaction counts, and transactions with a custom end timestamp now also get stall measurements.
+
 ### Fixes
 
 - Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7222](https://github.com/getsentry/sentry-react-native/pull/7222))

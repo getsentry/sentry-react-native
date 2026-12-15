@@ -63,11 +63,13 @@ describe('longTaskIntegration', () => {
     FakePerformanceObserver.supportedEntryTypes = ['longtask'];
     FakePerformanceObserver.instances = [];
     RN_GLOBAL_OBJ.PerformanceObserver = FakePerformanceObserver;
+    RN_GLOBAL_OBJ.RN$Bridgeless = true;
   });
 
   afterEach(() => {
     getClient()?.close();
     delete RN_GLOBAL_OBJ.PerformanceObserver;
+    RN_GLOBAL_OBJ.RN$Bridgeless = undefined;
     jest.restoreAllMocks();
     jest.useRealTimers();
   });
@@ -403,6 +405,14 @@ describe('longTaskIntegration', () => {
     };
 
     expect(() => setup()).not.toThrow();
+    expect(FakePerformanceObserver.instances).toHaveLength(0);
+  });
+
+  it('does not observe when React Native does not run in bridgeless mode', () => {
+    RN_GLOBAL_OBJ.RN$Bridgeless = undefined;
+
+    setup();
+
     expect(FakePerformanceObserver.instances).toHaveLength(0);
   });
 
