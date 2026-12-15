@@ -1,11 +1,9 @@
 /* oxlint-disable eslint(max-lines) */
 import type { Client, Event, EventHint, Integration, Span } from '@sentry/core';
-import type { AppStateStatus } from 'react-native';
 
 import {
   _INTERNAL_flushMetricsBuffer,
   captureEvent,
-  dateTimestampInSeconds,
   debug,
   getActiveSpan,
   getRootSpan,
@@ -19,17 +17,19 @@ import {
   timestampInSeconds,
   withActiveSpan,
 } from '@sentry/core';
-import { AppState } from 'react-native';
 
 import type { ReactNativeClient } from '../client';
 import type { ReactNativeClientOptions } from '../options';
+import type { LongTaskEntry } from '../utils/longTaskObserver';
+import type { Change } from '../utils/stateHistory';
 
 import { INTEGRATION_NAME as APP_START_INTEGRATION_NAME } from '../tracing/integrations/appStart';
 import { getCurrentReactNativeTracingIntegration } from '../tracing/reactnativetracing';
 import { defaultIdleOptions, SPAN_THREAD_ID, SPAN_THREAD_NAME, SPAN_THREAD_NAME_JAVASCRIPT } from '../tracing/span';
 import { createSpanJSON } from '../tracing/utils';
+import { observeLongTasks, supportsLongTasks } from '../utils/longTaskObserver';
 import { isRootSpan } from '../utils/span';
-import { RN_GLOBAL_OBJ } from '../utils/worldwide';
+import { pushToHistory, recordForegroundHistory, valueAt } from '../utils/stateHistory';
 
 const INTEGRATION_NAME = 'LongTask';
 
@@ -48,8 +48,8 @@ const SPAN_ATTRIBUTES = {
 const MAX_BUFFERED_LONG_TASKS = 100;
 /** Long tasks that wait for the app start end are reported without the phase after this delay. */
 const APP_START_END_DEADLINE_MS = 30_000;
-/** Caps the memory of the context history and of the long tasks that wait for the app start end. */
-const MAX_HISTORY_LENGTH = 50;
+/** Caps the memory of the long tasks that wait for the app start end. */
+const MAX_WAITING_LONG_TASKS = 50;
 const MAX_EVENTS_PER_LAUNCH = 10;
 const EVENT_MESSAGE = 'JS thread blocked';
 const EVENT_FINGERPRINT = 'long-task';
@@ -113,12 +113,6 @@ interface MetricReporter {
   stopWaiting(): void;
 }
 
-interface Change<T> {
-  /** In seconds, on the SDK clock. */
-  timestamp: number;
-  value: T;
-}
-
 interface RootSpanRecord {
   span: Span;
   /** In seconds, on the SDK clock. */
@@ -161,97 +155,77 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
         return;
       }
 
-      try {
-        // Reading the lazy global loads the RN module, and `supportedEntryTypes` calls into native code.
-        const { PerformanceObserver, performance } = RN_GLOBAL_OBJ;
-        if (!performance || !PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
-          debug.log(`[${INTEGRATION_NAME}] Long tasks are not supported in this environment.`);
-          return;
-        }
+      if (!supportsLongTasks()) {
+        debug.log(`[${INTEGRATION_NAME}] Long tasks are not supported in this environment.`);
+        return;
+      }
 
-        if (Math.random() >= sampleRate) {
-          return;
-        }
+      if (Math.random() >= sampleRate) {
+        return;
+      }
 
-        const routes: Change<string>[] = [];
-        (client as ReactNativeClient).on('currentRouteChange', (routeId: string) => {
-          push(routes, { timestamp: timestampInSeconds(), value: routeId });
-        });
-        const appStates: Change<AppStateStatus>[] = [{ timestamp: -Infinity, value: AppState.currentState }];
-        const appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
-          push(appStates, { timestamp: timestampInSeconds(), value: state });
-        });
-        client.on('close', () => appStateSubscription.remove());
+      const routes: Change<string>[] = [];
+      (client as ReactNativeClient).on('currentRouteChange', (routeId: string) => {
+        pushToHistory(routes, { timestamp: timestampInSeconds(), value: routeId });
+      });
+      const inForegroundAt = recordForegroundHistory(client);
 
-        metricReporter = reportMetrics ? createMetricReporter(client, routes, appStates) : undefined;
+      metricReporter = reportMetrics ? createMetricReporter(client, routes, inForegroundAt) : undefined;
 
-        const record = (entries: ReadonlyArray<{ startTime: number; duration: number }>, openRootSpan?: Span): void => {
-          // Entry times use the `performance.now()` clock. Converting them relative to now matches the SDK
-          // timestamps also when the SDK ignores an unreliable `performance.timeOrigin`.
-          const nowSeconds = timestampInSeconds();
-          const nowDateSeconds = dateTimestampInSeconds();
-          const nowMs = performance.now();
-
-          for (const { startTime, duration } of entries) {
-            const startTimestamp = nowSeconds - (nowMs - startTime) / 1000;
-            if (
-              captureThresholdMs !== undefined &&
-              duration >= captureThresholdMs &&
-              capturedEvents < MAX_EVENTS_PER_LAUNCH
-            ) {
-              capturedEvents++;
-              // Breadcrumbs use the `Date.now()` clock, which can drift from the SDK clock.
-              const endDateTimestamp = nowDateSeconds - (nowMs - startTime - duration) / 1000;
-              captureLongTaskEvent({
-                route: valueAt(routes, startTimestamp),
-                inForeground: inForegroundAt(appStates, startTimestamp),
-                durationMs: duration,
-                endDateTimestamp,
-              });
-            }
-            if (duration < minDurationMs) {
-              continue;
-            }
-            metricReporter?.report({ startTimestamp, durationMs: duration });
-            if (!reportSpans) {
-              continue;
-            }
-
-            const endTimestamp = startTimestamp + duration / 1000;
-            if (
-              openRootSpan &&
-              endTimestamp > spanToJSON(openRootSpan).start_timestamp &&
-              startsInIdleWindow(openRootSpan, startTimestamp)
-            ) {
-              // A real child span keeps an idle transaction open, so it is not trimmed to its last child.
-              startInactiveSpan({
-                parentSpan: openRootSpan,
-                name: SPAN_NAME,
-                op: SPAN_OP,
-                startTime: startTimestamp,
-                attributes: SPAN_ATTRIBUTES,
-              }).end(endTimestamp);
-            } else {
-              longTasks.push({ startTimestamp, endTimestamp });
-            }
+      const record = (entries: LongTaskEntry[], openRootSpan?: Span): void => {
+        for (const { startTimestamp, startDateTimestamp, durationMs } of entries) {
+          if (
+            captureThresholdMs !== undefined &&
+            durationMs >= captureThresholdMs &&
+            capturedEvents < MAX_EVENTS_PER_LAUNCH
+          ) {
+            capturedEvents++;
+            captureLongTaskEvent({
+              route: valueAt(routes, startTimestamp),
+              inForeground: inForegroundAt(startTimestamp),
+              durationMs,
+              endDateTimestamp: startDateTimestamp + durationMs / 1000,
+            });
+          }
+          if (durationMs < minDurationMs) {
+            continue;
+          }
+          metricReporter?.report({ startTimestamp, durationMs });
+          if (!reportSpans) {
+            continue;
           }
 
-          if (longTasks.length > MAX_BUFFERED_LONG_TASKS) {
-            longTasks.splice(0, longTasks.length - MAX_BUFFERED_LONG_TASKS);
+          const endTimestamp = startTimestamp + durationMs / 1000;
+          if (
+            openRootSpan &&
+            endTimestamp > spanToJSON(openRootSpan).start_timestamp &&
+            startsInIdleWindow(openRootSpan, startTimestamp)
+          ) {
+            // A real child span keeps an idle transaction open, so it is not trimmed to its last child.
+            startInactiveSpan({
+              parentSpan: openRootSpan,
+              name: SPAN_NAME,
+              op: SPAN_OP,
+              startTime: startTimestamp,
+              attributes: SPAN_ATTRIBUTES,
+            }).end(endTimestamp);
+          } else {
+            longTasks.push({ startTimestamp, endTimestamp });
           }
-        };
-
-        const observer = new PerformanceObserver(list => record(list.getEntries(), getOpenRootSpan()));
-        observer.observe({ type: 'longtask', buffered: true });
-        client.on('close', () => observer.disconnect());
-
-        if (reportSpans) {
-          // React Native delivers entries to the observer callback with idle priority, often after the
-          // transaction ends, so the transaction reads the entries that are not delivered yet.
-          readPendingLongTasks = () => record(observer.takeRecords());
         }
-      } catch (error) {
-        debug.warn(`[${INTEGRATION_NAME}] Failed to observe long tasks.`, error);
+
+        if (longTasks.length > MAX_BUFFERED_LONG_TASKS) {
+          longTasks.splice(0, longTasks.length - MAX_BUFFERED_LONG_TASKS);
+        }
+      };
+
+      const readPending = observeLongTasks(client, INTEGRATION_NAME, (entries, pending) =>
+        record(entries, pending ? undefined : getOpenRootSpan()),
+      );
+      if (reportSpans) {
+        // React Native delivers entries with idle priority, often after the transaction ends,
+        // so the transaction reads the entries that are not delivered yet.
+        readPendingLongTasks = readPending;
       }
     },
     afterAllSetup(client: Client): void {
@@ -274,11 +248,7 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
         return event;
       }
 
-      try {
-        readPendingLongTasks();
-      } catch (error) {
-        debug.warn(`[${INTEGRATION_NAME}] Failed to read pending long tasks.`, error);
-      }
+      readPendingLongTasks();
 
       const { start_timestamp: transactionStart, timestamp: transactionEnd } = event;
       const trace = event.contexts?.trace;
@@ -354,7 +324,7 @@ const captureLongTaskEvent = ({
 const createMetricReporter = (
   client: Client,
   routes: Change<string>[],
-  appStates: Change<AppStateStatus>[],
+  inForegroundAt: (timestamp: number) => boolean | undefined,
 ): MetricReporter => {
   const rootSpans: RootSpanRecord[] = [];
   let waitingForAppStartEnd: LongTaskMetric[] | undefined = [];
@@ -369,7 +339,7 @@ const createMetricReporter = (
       attributes[ATTRIBUTE_ROUTE_ID] = route;
     }
 
-    const inForeground = inForegroundAt(appStates, startTimestamp);
+    const inForeground = inForegroundAt(startTimestamp);
     if (inForeground !== undefined) {
       attributes['app.in_foreground'] = inForeground;
     }
@@ -402,7 +372,7 @@ const createMetricReporter = (
   });
   client.on('spanStart', (span: Span) => {
     if (isRootSpan(span)) {
-      push(rootSpans, { span });
+      pushToHistory(rootSpans, { span });
     }
   });
   client.on('spanEnd', (span: Span) => {
@@ -430,7 +400,7 @@ const createMetricReporter = (
     report: longTask => {
       if (waitingForAppStartEnd) {
         waitingForAppStartEnd.push(longTask);
-        if (waitingForAppStartEnd.length > MAX_HISTORY_LENGTH) {
+        if (waitingForAppStartEnd.length > MAX_WAITING_LONG_TASKS) {
           report(waitingForAppStartEnd.shift()!);
         }
       } else {
@@ -439,28 +409,6 @@ const createMetricReporter = (
     },
     stopWaiting: reportWaitingForAppStartEnd,
   };
-};
-
-const push = <T>(list: T[], item: T): void => {
-  list.push(item);
-  if (list.length > MAX_HISTORY_LENGTH) {
-    list.shift();
-  }
-};
-
-const valueAt = <T>(changes: Change<T>[], timestamp: number): T | undefined => {
-  for (let i = changes.length - 1; i >= 0; i--) {
-    const change = changes[i];
-    if (change && change.timestamp <= timestamp) {
-      return change.value;
-    }
-  }
-  return undefined;
-};
-
-const inForegroundAt = (appStates: Change<AppStateStatus>[], timestamp: number): boolean | undefined => {
-  const appState = valueAt(appStates, timestamp);
-  return appState && appState !== 'unknown' ? appState === 'active' : undefined;
 };
 
 const rootSpanAt = (records: RootSpanRecord[], timestamp: number): Span | undefined => {

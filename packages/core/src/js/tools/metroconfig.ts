@@ -479,14 +479,17 @@ type MetroCustomizeFrameReturnValue =
   | undefined;
 
 /**
+ * Matches `@sentry/core` files, such as the wrappers of `console` and `fetch`.
+ */
+const SENTRY_INTERNAL_FRAME_RE = /node_modules[\\/]@sentry[\\/]core[\\/]/;
+
+/**
  * Collapses Sentry internal frames from the stack trace view in LogBox.
  */
 export function withSentryFramesCollapsed(config: MetroConfig): MetroConfig {
   const originalCustomizeFrame = config.symbolicator?.customizeFrame;
   const collapseSentryInternalFrames = (frame: MetroFrame): boolean =>
-    typeof frame.file === 'string' &&
-    (frame.file.includes('node_modules/@sentry/core/cjs/instrument.js') ||
-      frame.file.includes('node_modules/@sentry/core/cjs/debug.js'));
+    typeof frame.file === 'string' && SENTRY_INTERNAL_FRAME_RE.test(frame.file);
 
   const customizeFrame = (frame: MetroFrame): MetroCustomizeFrameReturnValue => {
     const originalOrSentryCustomizeFrame = (

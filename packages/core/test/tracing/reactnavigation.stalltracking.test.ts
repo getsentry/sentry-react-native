@@ -1,13 +1,7 @@
-jest.mock('../../src/js/tracing/utils', () => ({
-  ...jest.requireActual('../../src/js/tracing/utils'),
-  isNearToNow: jest.fn(),
-}));
-
 import { getCurrentScope, getGlobalScope, getIsolationScope, setCurrentClient, startSpanManual } from '@sentry/core';
 
 import { reactNativeTracingIntegration, reactNavigationIntegration } from '../../src/js';
 import { stallTrackingIntegration } from '../../src/js/tracing/integrations/stalltracking';
-import { isNearToNow } from '../../src/js/tracing/utils';
 import { RN_GLOBAL_OBJ } from '../../src/js/utils/worldwide';
 import { getDefaultTestClientOptions, TestClient } from '../mocks/client';
 import { expectStallMeasurements } from './integrations/stallTracking/stalltrackingutils';
@@ -51,7 +45,6 @@ describe('StallTracking with ReactNavigation', () => {
   });
 
   it('Stall tracking supports idleTransaction with unfinished spans', async () => {
-    (isNearToNow as jest.Mock).mockReturnValue(true);
     jest.runOnlyPendingTimers(); // Flush app start transaction
     mockNavigation.navigateToNewScreen();
     startSpanManual({ name: 'This child span will never finish' }, () => {});

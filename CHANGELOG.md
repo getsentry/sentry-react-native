@@ -21,6 +21,10 @@
   });
   ```
 
+- On React Native 0.82 and newer in bridgeless mode, `stallTrackingIntegration` measures stalls with the long tasks that React Native reports, instead of a JS timer ([#7225](https://github.com/getsentry/sentry-react-native/pull/7225))
+  - A stall is now a long task of at least `minimumStallThresholdMs` (default 50 ms). Many short tasks in a row no longer count as a stall, and a long task counts with its full duration. `stall_count`, `stall_total_time` and `stall_longest_time` can be higher or lower than before and are not comparable with earlier SDK versions, so you may need to adjust alerts and dashboards that use them. Long tasks that start while the app is not active do not count. Other environments keep the timer.
+  - In all environments, only the part of a stall inside the transaction counts, and transactions with a custom end timestamp now also get stall measurements.
+
 - Add `performance.mark()` and `performance.measure()` calls that overlap a transaction as `mark` and `measure` child spans on React Native 0.82 and newer ([#7229](https://github.com/getsentry/sentry-react-native/pull/7229))
   - Use the `ignorePerformanceApiSpans` option of `reactNativeTracingIntegration` to drop spans by name.
 
@@ -33,10 +37,15 @@
 
 ### Fixes
 
+- Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7222](https://github.com/getsentry/sentry-react-native/pull/7222))
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
+- On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
 
 ### Dependencies
 
+- Bump JavaScript SDK from v10.78.0 to v10.78.1 ([#7231](https://github.com/getsentry/sentry-react-native/pull/7231))
+  - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#10781)
+  - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.0...10.78.1)
 - Bump Android SDK from v8.67.0 to v8.68.0 ([#7207](https://github.com/getsentry/sentry-react-native/pull/7207))
   - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8680)
   - [diff](https://github.com/getsentry/sentry-java/compare/8.67.0...8.68.0)
