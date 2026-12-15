@@ -6,15 +6,16 @@ import {
   spanToJSON,
   startInactiveSpan,
   stringMatchesSomePattern,
-  timestampInSeconds,
 } from '@sentry/core';
 
 import type { ReactNativeClient } from '../client';
 
-import { RN_GLOBAL_OBJ } from '../utils/worldwide';
+import { observePerformanceEntries, supportsEntryTypes } from '../utils/performanceObserver';
 import { SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API } from './origin';
 import { createSpanJSON } from './utils';
 
+const LOG_PREFIX = 'ReactNativeTracing';
+const ENTRY_TYPES = ['mark', 'measure'];
 /** Caps the memory of the entries kept for transactions that have not ended yet. */
 const MAX_BUFFERED_ENTRIES = 1000;
 /** React dev and profiling builds measure each component render with a name that starts with a zero-width space. */
@@ -43,99 +44,76 @@ export function observePerformanceApiSpans(
   client: Client,
   ignorePerformanceApiSpans: Array<string | RegExp>,
 ): ((event: Event) => void) | undefined {
-  try {
-    // Reading the lazy global loads the RN module, and `supportedEntryTypes` calls into native code.
-    const { PerformanceObserver, performance } = RN_GLOBAL_OBJ;
-    const supportedEntryTypes = PerformanceObserver?.supportedEntryTypes;
-    if (
-      !PerformanceObserver ||
-      !performance ||
-      !supportedEntryTypes?.includes('mark') ||
-      !supportedEntryTypes.includes('measure')
-    ) {
-      debug.log('[ReactNativeTracing] Performance API spans are not supported in this environment.');
-      return undefined;
-    }
-
-    const entries: UserTimingEntry[] = [];
-    const record = (
-      list: ReadonlyArray<{ name?: string; entryType?: string; startTime: number; duration: number }>,
-    ): void => {
-      // Entry times use the `performance.now()` clock, so they are converted relative to now to the SDK clock.
-      const nowSeconds = timestampInSeconds();
-      const nowMs = performance.now();
-      for (const { name, entryType, startTime, duration } of list) {
-        if (
-          !name ||
-          !entryType ||
-          name.startsWith(REACT_COMPONENT_MEASURE_PREFIX) ||
-          stringMatchesSomePattern(name, ignorePerformanceApiSpans)
-        ) {
-          continue;
-        }
-        const startTimestamp = nowSeconds - (nowMs - startTime) / 1000;
-        entries.push({ name, op: entryType, startTimestamp, endTimestamp: startTimestamp + duration / 1000 });
-      }
-      if (entries.length > MAX_BUFFERED_ENTRIES) {
-        entries.splice(0, entries.length - MAX_BUFFERED_ENTRIES);
-      }
-    };
-
-    const observer = new PerformanceObserver(list => record(list.getEntries()));
-    observer.observe({ type: 'mark', buffered: true });
-    observer.observe({ type: 'measure', buffered: true });
-    client.on('close', () => observer.disconnect());
-
-    (client as ReactNativeClient).on('beforeIdleSpanEnd', (idleSpan: Span) => {
-      if (!idleSpan.isRecording()) {
-        return;
-      }
-      record(observer.takeRecords());
-      const spanId = idleSpan.spanContext().spanId;
-      const idleSpanStart = spanToJSON(idleSpan).start_timestamp;
-      for (const entry of entries) {
-        if (entry.endTimestamp >= idleSpanStart) {
-          startInactiveSpan({
-            parentSpan: idleSpan,
-            name: entry.name,
-            op: entry.op,
-            startTime: entry.startTimestamp,
-            attributes: { [SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API },
-          }).end(entry.endTimestamp);
-          entry.addedTo = [...(entry.addedTo ?? []), spanId];
-        }
-      }
-    });
-
-    return (event: Event): void => {
-      // React Native delivers entries to the observer with idle priority, often after the transaction ends.
-      record(observer.takeRecords());
-
-      const { start_timestamp: transactionStart, timestamp: transactionEnd } = event;
-      const trace = event.contexts?.trace;
-      if (transactionStart === undefined || transactionEnd === undefined || !trace) {
-        return;
-      }
-
-      for (const { name, op, startTimestamp, endTimestamp, addedTo } of entries) {
-        if (startTimestamp <= transactionEnd && endTimestamp >= transactionStart && !addedTo?.includes(trace.span_id)) {
-          event.spans = event.spans ?? [];
-          event.spans.push(
-            createSpanJSON({
-              op,
-              description: name,
-              origin: SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API,
-              start_timestamp: startTimestamp,
-              timestamp: endTimestamp,
-              trace_id: trace.trace_id,
-              parent_span_id: trace.span_id,
-            }),
-          );
-        }
-      }
-    };
-  } catch (error) {
-    debug.warn('[ReactNativeTracing] Failed to observe Performance API entries.', error);
+  if (!supportsEntryTypes(ENTRY_TYPES)) {
+    debug.log(`[${LOG_PREFIX}] Performance API spans are not supported in this environment.`);
     return undefined;
   }
+
+  const entries: UserTimingEntry[] = [];
+  const readPending = observePerformanceEntries(client, LOG_PREFIX, ENTRY_TYPES, observed => {
+    for (const { name, entryType, startTimestamp, durationMs } of observed) {
+      if (
+        !name ||
+        name.startsWith(REACT_COMPONENT_MEASURE_PREFIX) ||
+        stringMatchesSomePattern(name, ignorePerformanceApiSpans)
+      ) {
+        continue;
+      }
+      entries.push({ name, op: entryType, startTimestamp, endTimestamp: startTimestamp + durationMs / 1000 });
+    }
+    if (entries.length > MAX_BUFFERED_ENTRIES) {
+      entries.splice(0, entries.length - MAX_BUFFERED_ENTRIES);
+    }
+  });
+  if (!readPending) {
+    return undefined;
+  }
+
+  (client as ReactNativeClient).on('beforeIdleSpanEnd', (idleSpan: Span) => {
+    if (!idleSpan.isRecording()) {
+      return;
+    }
+    readPending();
+    const spanId = idleSpan.spanContext().spanId;
+    const idleSpanStart = spanToJSON(idleSpan).start_timestamp;
+    for (const entry of entries) {
+      if (entry.endTimestamp >= idleSpanStart) {
+        startInactiveSpan({
+          parentSpan: idleSpan,
+          name: entry.name,
+          op: entry.op,
+          startTime: entry.startTimestamp,
+          attributes: { [SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API },
+        }).end(entry.endTimestamp);
+        entry.addedTo = [...(entry.addedTo ?? []), spanId];
+      }
+    }
+  });
+
+  return (event: Event): void => {
+    readPending();
+
+    const { start_timestamp: transactionStart, timestamp: transactionEnd } = event;
+    const trace = event.contexts?.trace;
+    if (transactionStart === undefined || transactionEnd === undefined || !trace) {
+      return;
+    }
+
+    for (const { name, op, startTimestamp, endTimestamp, addedTo } of entries) {
+      if (startTimestamp <= transactionEnd && endTimestamp >= transactionStart && !addedTo?.includes(trace.span_id)) {
+        event.spans = event.spans ?? [];
+        event.spans.push(
+          createSpanJSON({
+            op,
+            description: name,
+            origin: SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API,
+            start_timestamp: startTimestamp,
+            timestamp: endTimestamp,
+            trace_id: trace.trace_id,
+            parent_span_id: trace.span_id,
+          }),
+        );
+      }
+    }
+  };
 }

@@ -64,7 +64,7 @@ export interface ReactNativeTracingOptions {
    *
    * @default []
    */
-  ignorePerformanceApiSpans: Array<string | RegExp>;
+  ignorePerformanceApiSpans?: Array<string | RegExp>;
 
   /**
    * A callback which is called before a span for a navigation is started.
@@ -175,7 +175,7 @@ export const reactNativeTracingIntegration = (
       enableHTTPTimings: finalOptions.enableHTTPTimings,
     });
 
-    addPerformanceApiSpans = observePerformanceApiSpans(client, finalOptions.ignorePerformanceApiSpans);
+    addPerformanceApiSpans = observePerformanceApiSpans(client, finalOptions.ignorePerformanceApiSpans ?? []);
   };
 
   const processEvent = (event: Event, _hint: EventHint, _client: Client): Event | null => {

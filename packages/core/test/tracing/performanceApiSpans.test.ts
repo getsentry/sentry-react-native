@@ -5,6 +5,7 @@ import { getClient, startInactiveSpan, timestampInSeconds } from '@sentry/core';
 import type { ReactNativeTracingOptions } from '../../src/js/tracing/reactnativetracing';
 import type { TestClient } from '../mocks/client';
 
+import { ignoreEmptyBackNavigation, onlySampleIfChildSpans } from '../../src/js/tracing/onSpanEndUtils';
 import { reactNativeTracingIntegration } from '../../src/js/tracing/reactnativetracing';
 import { startIdleSpan } from '../../src/js/tracing/span';
 import { RN_GLOBAL_OBJ } from '../../src/js/utils/worldwide';
@@ -154,6 +155,52 @@ describe('Performance API spans', () => {
       }),
       expect.objectContaining({ op: 'mark', description: 'pending', start_timestamp: expect.closeTo(at(1_900), 6) }),
     ]);
+  });
+
+  it('does not keep a touch transaction that has only Performance API spans', async () => {
+    setup();
+    const transaction = startIdleSpan(
+      { name: 'touch', op: 'ui.action.touch', startTime: at(1_000) },
+      { idleTimeout: 1_000, finalTimeout: 30_000 },
+    );
+    onlySampleIfChildSpans(getClient()!, transaction);
+    observer().emit(mark('library tick', 1_200));
+
+    transaction.end(at(2_000));
+
+    expect(await sentTransaction()).toBeUndefined();
+  });
+
+  it('does not keep an empty back navigation that has only Performance API spans', async () => {
+    setup();
+    const transaction = startIdleSpan(
+      { name: 'Screen', op: 'navigation', startTime: at(1_000), attributes: { 'route.has_been_seen': true } },
+      { idleTimeout: 1_000, finalTimeout: 30_000 },
+    );
+    ignoreEmptyBackNavigation(getClient(), transaction);
+    observer().emit(measure('library work', 1_200, 100));
+
+    transaction.end(at(2_000));
+
+    expect(await sentTransaction()).toBeUndefined();
+  });
+
+  it('keeps the transaction when reading the pending entries fails', async () => {
+    setup();
+    observer().emit(mark('delivered', 1_200));
+    observer().takeRecords.mockImplementation(() => {
+      throw new Error('native module missing');
+    });
+    const idleTransaction = startIdleSpan(
+      { name: 'Screen', forceTransaction: true, startTime: at(1_000) },
+      { idleTimeout: 1_000, finalTimeout: 30_000 },
+    );
+    startInactiveSpan({ name: 'child', parentSpan: idleTransaction, startTime: at(1_100) }).end(at(1_500));
+
+    expect(() => idleTransaction.end(at(2_000))).not.toThrow();
+    const event = await sentTransaction();
+
+    expect(performanceApiSpans(event)).toEqual([expect.objectContaining({ description: 'delivered' })]);
   });
 
   it('reads the entries that are not delivered yet when the transaction is sent', async () => {

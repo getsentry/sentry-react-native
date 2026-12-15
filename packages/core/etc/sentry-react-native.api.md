@@ -935,7 +935,7 @@ export interface ReactNativeTracingOptions {
     enableHTTPTimings: boolean;
     finalTimeoutMs?: number;
     idleTimeoutMs?: number;
-    ignorePerformanceApiSpans: Array<string | RegExp>;
+    ignorePerformanceApiSpans?: Array<string | RegExp>;
     shouldCreateSpanForRequest?(this: void, url: string): boolean;
     traceFetch: boolean;
     traceXHR: boolean;

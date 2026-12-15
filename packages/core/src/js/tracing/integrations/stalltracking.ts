@@ -5,7 +5,7 @@ import { debug, spanIsSampled, spanToJSON, timestampInSeconds } from '@sentry/co
 import { AppState } from 'react-native';
 
 import { STALL_COUNT, STALL_LONGEST_TIME, STALL_TOTAL_TIME } from '../../measurements';
-import { observeLongTasks, supportsLongTasks } from '../../utils/longTaskObserver';
+import { observePerformanceEntries, supportsLongTasks } from '../../utils/performanceObserver';
 import { isRootSpan } from '../../utils/span';
 import { recordForegroundHistory } from '../../utils/stateHistory';
 import { setSpanMeasurement } from '../utils';
@@ -107,7 +107,7 @@ export const stallTrackingIntegration = ({
     if (supportsLongTasks()) {
       // The timer pauses in the background, so the long tasks that start there do not count either.
       const inForegroundAt = recordForegroundHistory(client);
-      takeLongTasks = observeLongTasks(client, INTEGRATION_NAME, longTasks => {
+      takeLongTasks = observePerformanceEntries(client, INTEGRATION_NAME, ['longtask'], longTasks => {
         for (const { startTimestamp, durationMs } of longTasks) {
           if (inForegroundAt(startTimestamp) !== false) {
             recordStall(startTimestamp, durationMs);
