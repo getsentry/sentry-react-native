@@ -39,7 +39,7 @@ export interface ReactNativeInternalGlobal extends InternalGlobal {
   nativePerformanceNow?: () => number;
   TextEncoder?: TextEncoder;
   PerformanceObserver?: PerformanceObserver;
-  performance?: { now(): number };
+  performance?: { now(): number; measure?: (name: string, ...rest: unknown[]) => unknown };
   alert?: (message: string) => void;
   __SENTRY_OPTIONS__?: ReactNativeOptions;
   SENTRY_RELEASE?: {

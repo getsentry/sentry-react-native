@@ -2,6 +2,8 @@ import type { Client, Event, Span } from '@sentry/core';
 
 import {
   debug,
+  fill,
+  getOriginalFunction,
   SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN,
   spanToJSON,
   startInactiveSpan,
@@ -11,6 +13,7 @@ import {
 import type { ReactNativeClient } from '../client';
 
 import { observePerformanceEntries, supportsEntryTypes } from '../utils/performanceObserver';
+import { RN_GLOBAL_OBJ } from '../utils/worldwide';
 import { SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API } from './origin';
 import { createSpanJSON } from './utils';
 
@@ -18,8 +21,8 @@ const LOG_PREFIX = 'ReactNativeTracing';
 const ENTRY_TYPES = ['mark', 'measure'];
 /** Caps the memory of the entries kept for transactions that have not ended yet. */
 const MAX_BUFFERED_ENTRIES = 1000;
-/** React dev and profiling builds measure each component render with a name that starts with a zero-width space. */
-const REACT_COMPONENT_MEASURE_PREFIX = '\u200b';
+
+const devToolsMeasureListeners = new Set<(name: string) => void>();
 
 interface UserTimingEntry {
   name: string;
@@ -50,13 +53,27 @@ export function observePerformanceApiSpans(
   }
 
   const entries: UserTimingEntry[] = [];
+  const devToolsMeasures = new Map<string, number>();
+  const countDevToolsMeasure = (name: string): void => {
+    devToolsMeasures.set(name, (devToolsMeasures.get(name) ?? 0) + 1);
+  };
+  wrapMeasure();
+  devToolsMeasureListeners.add(countDevToolsMeasure);
+  client.on('close', () => devToolsMeasureListeners.delete(countDevToolsMeasure));
+
   const readPending = observePerformanceEntries(client, LOG_PREFIX, ENTRY_TYPES, observed => {
     for (const { name, entryType, startTimestamp, durationMs } of observed) {
-      if (
-        !name ||
-        name.startsWith(REACT_COMPONENT_MEASURE_PREFIX) ||
-        stringMatchesSomePattern(name, ignorePerformanceApiSpans)
-      ) {
+      const devToolsCount = entryType === 'measure' ? devToolsMeasures.get(name) : undefined;
+      if (devToolsCount) {
+        // React Native delivers the entries in the order of the calls, so this is the entry of the DevTools measure.
+        if (devToolsCount > 1) {
+          devToolsMeasures.set(name, devToolsCount - 1);
+        } else {
+          devToolsMeasures.delete(name);
+        }
+        continue;
+      }
+      if (!name || stringMatchesSomePattern(name, ignorePerformanceApiSpans)) {
         continue;
       }
       entries.push({ name, op: entryType, startTimestamp, endTimestamp: startTimestamp + durationMs / 1000 });
@@ -116,4 +133,29 @@ export function observePerformanceApiSpans(
       }
     }
   };
+}
+
+/**
+ * React and other libraries measure for the Performance panel of DevTools with `detail.devtools`, for example
+ * React measures each component render and update in dev and profiling builds. These are not timings of the app.
+ * React Native does not pass `detail` to observers, so the wrapper of `performance.measure()` reports the names
+ * of these measures, and the observers skip the next entry with each name.
+ */
+function wrapMeasure(): void {
+  const { performance } = RN_GLOBAL_OBJ;
+  if (!performance?.measure || getOriginalFunction(performance.measure)) {
+    return;
+  }
+
+  fill(performance, 'measure', (original: (...args: unknown[]) => unknown) => {
+    return function (this: unknown, ...args: unknown[]): unknown {
+      const result = original.apply(this, args);
+      const options = args[1] as { detail?: { devtools?: unknown } } | null | undefined;
+      if (typeof options === 'object' && options?.detail?.devtools) {
+        const name = String(args[0]);
+        devToolsMeasureListeners.forEach(listener => listener(name));
+      }
+      return result;
+    };
+  });
 }

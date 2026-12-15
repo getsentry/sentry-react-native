@@ -42,6 +42,11 @@ const measure = (name: string, startTime: number, duration: number): Entry => ({
 });
 
 describe('Performance API spans', () => {
+  beforeAll(() => {
+    // The Jest environment of React Native has no `performance.measure()`.
+    RN_GLOBAL_OBJ.performance!.measure = jest.fn();
+  });
+
   /** The `timestampInSeconds()` value of `performance.now() === 0`. */
   let timeOriginSeconds: number;
 
@@ -221,13 +226,20 @@ describe('Performance API spans', () => {
     expect(performanceApiSpans(transaction)).toEqual([expect.objectContaining({ description: 'kept' })]);
   });
 
-  it('ignores the component render measures of React', async () => {
+  it('ignores the measures for DevTools, for example the measures of React', async () => {
     setup();
-    observer().emit(measure('\u200bApp', 1_100, 100), measure('Screen loaded', 1_200, 100));
+    RN_GLOBAL_OBJ.performance?.measure?.('Update', {
+      start: 1_100,
+      end: 1_200,
+      detail: { devtools: { track: 'Scheduler \u269b' } },
+    });
+    observer().emit(measure('Update', 1_100, 100), measure('Update', 1_300, 100));
 
     const transaction = await endTransaction(1_000, 2_000);
 
-    expect(performanceApiSpans(transaction)).toEqual([expect.objectContaining({ description: 'Screen loaded' })]);
+    expect(performanceApiSpans(transaction)).toEqual([
+      expect.objectContaining({ description: 'Update', start_timestamp: expect.closeTo(at(1_300), 6) }),
+    ]);
   });
 
   it('keeps at most 1000 entries', async () => {
