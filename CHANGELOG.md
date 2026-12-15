@@ -24,9 +24,13 @@
 ### Fixes
 
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
+- On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
 
 ### Dependencies
 
+- Bump JavaScript SDK from v10.78.0 to v10.78.1 ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
+  - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#10781)
+  - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.0...10.78.1)
 - Bump Android SDK from v8.67.0 to v8.68.0 ([#7207](https://github.com/getsentry/sentry-react-native/pull/7207))
   - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8680)
   - [diff](https://github.com/getsentry/sentry-java/compare/8.67.0...8.68.0)
