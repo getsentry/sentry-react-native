@@ -5,8 +5,9 @@ import { debug, spanIsSampled, spanToJSON, timestampInSeconds } from '@sentry/co
 import { AppState } from 'react-native';
 
 import { STALL_COUNT, STALL_LONGEST_TIME, STALL_TOTAL_TIME } from '../../measurements';
+import { observeLongTasks, supportsLongTasks } from '../../utils/longTaskObserver';
 import { isRootSpan } from '../../utils/span';
-import { RN_GLOBAL_OBJ } from '../../utils/worldwide';
+import { recordForegroundHistory } from '../../utils/stateHistory';
 import { setSpanMeasurement } from '../utils';
 
 const INTEGRATION_NAME = 'StallTracking';
@@ -103,7 +104,17 @@ export const stallTrackingIntegration = ({
   };
 
   const setup = (client: Client): void => {
-    takeLongTasks = observeLongTasks(client, recordStall);
+    if (supportsLongTasks()) {
+      // The timer pauses in the background, so the long tasks that start there do not count either.
+      const inForegroundAt = recordForegroundHistory(client);
+      takeLongTasks = observeLongTasks(client, INTEGRATION_NAME, longTasks => {
+        for (const { startTimestamp, durationMs } of longTasks) {
+          if (inForegroundAt(startTimestamp) !== false) {
+            recordStall(startTimestamp, durationMs);
+          }
+        }
+      });
+    }
     if (!takeLongTasks && AppState?.isAvailable) {
       AppState.addEventListener('change', state.backgroundEventListener);
     }
@@ -167,6 +178,8 @@ export const stallTrackingIntegration = ({
 
     _removeUnusedStalls();
 
+    // The measurements cover only the stalls recorded while a root span ran. A start moved back in time,
+    // as for app start, adds time with no recorded stalls.
     setSpanMeasurement(rootSpan, STALL_COUNT, stallCount, 'none');
     setSpanMeasurement(rootSpan, STALL_TOTAL_TIME, totalStallTime, 'millisecond');
     setSpanMeasurement(rootSpan, STALL_LONGEST_TIME, longestStallTime, 'millisecond');
@@ -218,48 +231,3 @@ export const stallTrackingIntegration = ({
 };
 
 const stallEnd = (stall: Stall): number => stall.startTimestamp + stall.durationMs / 1000;
-
-/**
- * Observes the long tasks of the JS thread and returns a function that records the pending long tasks.
- * Returns `undefined` when React Native does not report long tasks.
- */
-const observeLongTasks = (
-  client: Client,
-  recordStall: (startTimestamp: number, durationMs: number) => void,
-): (() => void) | undefined => {
-  try {
-    // Reading the lazy global loads the RN module, and `supportedEntryTypes` calls into native code.
-    const { PerformanceObserver, performance } = RN_GLOBAL_OBJ;
-    // `supportedEntryTypes` always lists `longtask`, but only the bridgeless runtime scheduler reports long tasks.
-    if (
-      RN_GLOBAL_OBJ.RN$Bridgeless !== true ||
-      !performance ||
-      !PerformanceObserver?.supportedEntryTypes?.includes('longtask')
-    ) {
-      return undefined;
-    }
-
-    const record = (entries: ReadonlyArray<{ startTime: number; duration: number }>): void => {
-      // Entry times use the `performance.now()` clock, so they are converted relative to now to the SDK clock.
-      const nowSeconds = timestampInSeconds();
-      const nowMs = performance.now();
-      for (const { startTime, duration } of entries) {
-        recordStall(nowSeconds - (nowMs - startTime) / 1000, duration);
-      }
-    };
-
-    const observer = new PerformanceObserver(list => record(list.getEntries()));
-    observer.observe({ type: 'longtask' });
-    client.on('close', () => observer.disconnect());
-    return () => {
-      try {
-        record(observer.takeRecords());
-      } catch (error) {
-        debug.warn(`[${INTEGRATION_NAME}] Failed to read pending long tasks.`, error);
-      }
-    };
-  } catch (error) {
-    debug.warn(`[${INTEGRATION_NAME}] Failed to observe long tasks, the SDK uses a timer instead.`, error);
-    return undefined;
-  }
-};

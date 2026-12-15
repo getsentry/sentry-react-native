@@ -1,6 +1,7 @@
 import type { Event, Span } from '@sentry/core';
 
 import { getClient, startIdleSpan, startInactiveSpan, timestampInSeconds } from '@sentry/core';
+import { AppState } from 'react-native';
 
 import type { TestClient } from '../../../mocks/client';
 
@@ -73,6 +74,7 @@ describe('stallTrackingIntegration with long tasks', () => {
     FakePerformanceObserver.instances = [];
     RN_GLOBAL_OBJ.PerformanceObserver = FakePerformanceObserver;
     RN_GLOBAL_OBJ.RN$Bridgeless = true;
+    (AppState as { currentState: string }).currentState = 'active';
   });
 
   afterEach(() => {
@@ -89,7 +91,7 @@ describe('stallTrackingIntegration with long tasks', () => {
 
     startTransaction(1_000);
 
-    expect(observer().observe).toHaveBeenCalledWith({ type: 'longtask' });
+    expect(observer().observe).toHaveBeenCalledWith({ type: 'longtask', buffered: true });
     expect(jest.getTimerCount()).toBe(0);
   });
 
@@ -137,6 +139,24 @@ describe('stallTrackingIntegration with long tasks', () => {
     transaction.end(at(5_000));
 
     expectStalls(await sentTransaction(), { count: 1_000, total: 50_000, longest: 50 });
+  });
+
+  it('ignores the long tasks that start while the app is not active', async () => {
+    let nowMs = PERFORMANCE_NOW_MS;
+    jest.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    jest.spyOn(Date, 'now').mockImplementation(() => 1_700_000_000_000 + nowMs - PERFORMANCE_NOW_MS);
+    (AppState as { currentState: string }).currentState = 'background';
+    setup();
+    const transaction = startTransaction(1_000);
+
+    nowMs = 1_500;
+    const listener = (AppState.addEventListener as jest.Mock).mock.calls.at(-1)?.[1];
+    listener('active');
+    nowMs = PERFORMANCE_NOW_MS;
+    observer().emit({ startTime: 1_200, duration: 200 }, { startTime: 1_600, duration: 100 });
+    transaction.end(at(2_000));
+
+    expectStalls(await sentTransaction(), { count: 1, total: 100, longest: 100 });
   });
 
   it('ignores long tasks shorter than minimumStallThresholdMs', async () => {
