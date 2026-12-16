@@ -88,6 +88,8 @@ When asked to open a PR:
   - **Checklist** — check the applicable boxes.
   - **Next steps** — note any follow-up work, or leave empty.
 
+**AI review findings:** before resolving a review thread from an AI reviewer (Warden, Junior, etc.), reply in it with whether the finding is real, a false positive, or partially correct, and a short reason. Never resolve one without that reply. See [CONTRIBUTING.md](CONTRIBUTING.md#ai-review-findings).
+
 ## Pre-Commit Checklist
 
 - [ ] Code compiles without errors (`yarn build`)
