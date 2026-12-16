@@ -30,6 +30,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -268,8 +269,38 @@ final class RNSentryStart {
                       || integration instanceof AnrIntegration
                       || integration instanceof NdkIntegration);
     }
+    setIgnoredErrors(options, rnOptions);
     logger.log(
         SentryLevel.INFO, String.format("Native Integrations '%s'", options.getIntegrations()));
+  }
+
+  /**
+   * Adds the JS `ignoreErrors` patterns, which the JS layer splits into regex and string. They are
+   * added to, not replacing, ignored errors set before, for example in the manifest.
+   */
+  private static void setIgnoredErrors(
+      @NotNull SentryAndroidOptions options, @NotNull ReadableMap rnOptions) {
+    final @Nullable ReadableArray regErrors =
+        rnOptions.hasKey("ignoreErrorsRegex") ? rnOptions.getArray("ignoreErrorsRegex") : null;
+    final @Nullable ReadableArray strErrors =
+        rnOptions.hasKey("ignoreErrorsStr") ? rnOptions.getArray("ignoreErrorsStr") : null;
+
+    if (regErrors != null) {
+      for (int i = 0; i < regErrors.size(); i++) {
+        options.addIgnoredError(matchAnywhere("(?:" + regErrors.getString(i) + ")"));
+      }
+    }
+    if (strErrors != null) {
+      for (int i = 0; i < strErrors.size(); i++) {
+        options.addIgnoredError(matchAnywhere(Pattern.quote(strErrors.getString(i))));
+      }
+    }
+  }
+
+  // sentry-java matches the whole text, but JS matches anywhere in it, across lines too. `[\s\S]`
+  // instead of the `(?s)` flag keeps `.` in the user's regex from matching line breaks, as in JS.
+  private static @NotNull String matchAnywhere(@NotNull String pattern) {
+    return "[\\s\\S]*" + pattern + "[\\s\\S]*";
   }
 
   private static void configureAndroidProfiling(

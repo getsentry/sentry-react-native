@@ -11,7 +11,9 @@ import io.sentry.SentryEvent
 import io.sentry.android.core.CurrentActivityHolder
 import io.sentry.android.core.SentryAndroidOptions
 import io.sentry.android.core.internal.util.ScreenshotMasking
+import io.sentry.protocol.Message
 import io.sentry.protocol.SdkVersion
+import io.sentry.util.ErrorUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -582,5 +584,105 @@ class RNSentryStartTest {
             listOf("^https://api\\.example\\.com/.*"),
             options.sessionReplay.networkDetailAllowUrls,
         )
+    }
+
+    @Test
+    fun `ignoreErrorsRegex ignores events that match the regex anywhere`() {
+        val options = optionsWithIgnoreErrors(regex = listOf("^TypeError", "failed$"))
+
+        assertTrue(isIgnored(options, "TypeError: undefined is not a function"))
+        assertTrue(isIgnored(options, "The request failed"))
+        assertFalse(isIgnored(options, "Not a TypeError"))
+        assertFalse(isIgnored(options, "failed request"))
+    }
+
+    @Test
+    fun `ignoreErrorsStr ignores events that contain the string`() {
+        val options = optionsWithIgnoreErrors(str = listOf("ExactError", "AnotherError"))
+
+        assertTrue(isIgnored(options, "ExactError"))
+        assertTrue(isIgnored(options, "Native AnotherError happened"))
+        assertFalse(isIgnored(options, "Exact Error"))
+    }
+
+    @Test
+    fun `ignoreErrorsRegex and ignoreErrorsStr both apply`() {
+        val options = optionsWithIgnoreErrors(regex = listOf("^Foo"), str = listOf("ExactError"))
+
+        assertTrue(isIgnored(options, "Foo happened"))
+        assertTrue(isIgnored(options, "An ExactError happened"))
+        assertFalse(isIgnored(options, "Bar happened"))
+    }
+
+    @Test
+    fun `ignoreErrors match a multi-line message`() {
+        val options =
+            optionsWithIgnoreErrors(regex = listOf("^Second line", "Foo.Bar"), str = listOf("DropThisError"))
+
+        assertTrue(isIgnored(options, "First line\nDropThisError\nThird line"))
+        assertTrue(isIgnored(options, "Second line\nmore"))
+        // Like in JS, `.` in the user's regex doesn't match a line break.
+        assertFalse(isIgnored(options, "Foo\nBar"))
+    }
+
+    @Test
+    fun `ignoreErrorsStr matches regex special characters literally`() {
+        val options = optionsWithIgnoreErrors(str = listOf("I like chocolate (and tomato).", "Error*WithStar"))
+
+        assertTrue(isIgnored(options, " I like chocolate (and tomato). And vanilla."))
+        assertFalse(isIgnored(options, "I like chocolate and tomato"))
+        assertTrue(isIgnored(options, "Error*WithStar"))
+        assertFalse(isIgnored(options, "ErrorWithStar"))
+    }
+
+    @Test
+    fun `ignoreErrors ignores a native exception event`() {
+        val options = optionsWithIgnoreErrors(str = listOf("DropThisError"))
+        val ignoredEvent = SentryEvent(RuntimeException("DropThisError: native exception"))
+        val keptEvent = SentryEvent(RuntimeException("Keep this native exception"))
+
+        assertTrue(ErrorUtils.isIgnored(options.ignoredErrors, ignoredEvent))
+        assertFalse(ErrorUtils.isIgnored(options.ignoredErrors, keptEvent))
+    }
+
+    @Test
+    fun `ignoreErrors keeps ignored errors set before, for example from the manifest`() {
+        val options = SentryAndroidOptions().apply { addIgnoredError("ManifestError") }
+        val rnOptions = JavaOnlyMap.of("ignoreErrorsStr", JavaOnlyArray.of("DropThisError"))
+
+        RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
+
+        assertTrue(isIgnored(options, "ManifestError"))
+        assertTrue(isIgnored(options, "DropThisError"))
+    }
+
+    @Test
+    fun `no ignoreErrors options leaves ignored errors unset`() {
+        val actualOptions = SentryAndroidOptions()
+
+        RNSentryStart.getSentryAndroidOptions(actualOptions, JavaOnlyMap.of(), logger)
+
+        assertNull(actualOptions.ignoredErrors)
+    }
+
+    private fun optionsWithIgnoreErrors(
+        regex: List<String> = emptyList(),
+        str: List<String> = emptyList(),
+    ): SentryAndroidOptions {
+        val rnOptions = JavaOnlyMap()
+        if (regex.isNotEmpty()) rnOptions.putArray("ignoreErrorsRegex", JavaOnlyArray.from(regex))
+        if (str.isNotEmpty()) rnOptions.putArray("ignoreErrorsStr", JavaOnlyArray.from(str))
+        val options = SentryAndroidOptions()
+        RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
+        return options
+    }
+
+    /** A native `captureMessage` sets only `formatted`. */
+    private fun isIgnored(
+        options: SentryAndroidOptions,
+        formatted: String,
+    ): Boolean {
+        val event = SentryEvent().apply { message = Message().apply { this.formatted = formatted } }
+        return ErrorUtils.isIgnored(options.ignoredErrors, event)
     }
 }
