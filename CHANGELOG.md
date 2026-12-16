@@ -10,7 +10,7 @@
 
 ### Features
 
-- Add the `webViewTracing` option to connect every WebView on the allowed hosts to the app's trace without `sentryWebViewProps` ([#6961](https://github.com/getsentry/sentry-react-native/issues/6961))
+- Add the `webViewTracing` option to connect every WebView on the allowed hosts to the app's trace without `sentryWebViewProps` ([#7239](https://github.com/getsentry/sentry-react-native/pull/7239))
   - Android needs the Sentry Android Gradle Plugin's WebView instrumentation. With Expo, set `experimental_android.enableWebViewInstrumentation` in the config plugin.
   - Use either this option or `sentryWebViewProps` for a given WebView. On Android the native script wins, so WebViews that also use `sentryWebViewProps` get the native trace.
 
