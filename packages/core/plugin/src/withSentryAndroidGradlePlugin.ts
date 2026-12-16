@@ -13,36 +13,7 @@ export interface SentryAndroidGradlePluginOptions {
   uploadNativeSymbols?: boolean;
   includeNativeSources?: boolean;
   includeSourceContext?: boolean;
-  /**
-   * Enables only the plugin's WebView instrumentation, which the `webViewTracing` SDK option needs
-   * on Android. All other tracing instrumentations stay disabled.
-   *
-   * @default false
-   */
-  enableWebViewInstrumentation?: boolean;
 }
-
-/**
- * Turns on the WebView instrumentation alone: `features` lists the bytecode instrumentations, and
- * Logcat and App Start are on by default, so they are turned off explicitly.
- */
-const webViewOnlyTracingInstrumentation = `tracingInstrumentation {
-          enabled = true
-          features = []
-          logcat {
-              enabled = false
-          }
-          appStart {
-              enabled = false
-          }
-          webView {
-              enabled = true
-          }
-      }`;
-
-const disabledTracingInstrumentation = `tracingInstrumentation {
-          enabled = false
-      }`;
 
 export const sentryAndroidGradlePluginVersion = '6.29.0';
 
@@ -60,7 +31,6 @@ export function withSentryAndroidGradlePlugin(
     autoUploadNativeSymbols = true,
     includeNativeSources = true,
     includeSourceContext = false,
-    enableWebViewInstrumentation = false,
   }: SentryAndroidGradlePluginOptions = {},
 ): ExpoConfig {
   // Modify android/build.gradle
@@ -116,7 +86,9 @@ export function withSentryAndroidGradlePlugin(
       autoUploadNativeSymbols = ${autoUploadNativeSymbols ? 'shouldSentryAutoUpload()' : 'false'}
       includeNativeSources = ${includeNativeSources}
       includeSourceContext = ${includeSourceContext ? 'shouldSentryAutoUpload()' : 'false'}
-      ${enableWebViewInstrumentation ? webViewOnlyTracingInstrumentation : disabledTracingInstrumentation}
+      tracingInstrumentation {
+          enabled = false
+      }
       autoInstallation {
           enabled = false
       }

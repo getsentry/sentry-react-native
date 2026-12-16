@@ -1,6 +1,6 @@
 import type { SerializedTraceData } from '@sentry/core';
 
-import { debug, getClient, getTraceData, objectToBaggageHeader, parseBaggageHeader } from '@sentry/core';
+import { debug, getTraceData, objectToBaggageHeader, parseBaggageHeader } from '@sentry/core';
 
 import { registerFeatureMarker } from '../utils/featureMarkers';
 
@@ -100,7 +100,6 @@ export function sentryWebViewProps(options: SentryWebViewOptions): {
   // marker is registered on use (not on injection success) so it reflects that the
   // app wired up the feature. Idempotent and fails quietly — never breaks rendering.
   registerFeatureMarker(WEBVIEW_INTEGRATION_NAME);
-  warnIfAutomaticWebViewTracingIsSet();
 
   return {
     injectedJavaScriptBeforeContentLoaded: createSentryWebViewInjection(options),
@@ -112,50 +111,16 @@ export function sentryWebViewProps(options: SentryWebViewOptions): {
   };
 }
 
-let warnedAboutAutomaticWebViewTracing = false;
-
-/**
- * Warns once when the `webViewTracing` option is also set. The native SDKs then inject their own
- * script into the same WebViews, and the first script to run wins: on Android that is always the
- * native one, so this helper's trace is not used.
- */
-function warnIfAutomaticWebViewTracingIsSet(): void {
-  if (warnedAboutAutomaticWebViewTracing) {
-    return;
-  }
-  let automaticHosts: unknown;
-  try {
-    // A structural type instead of the client options type keeps `options.ts` free of an import cycle.
-    const options = getClient()?.getOptions() as { webViewTracing?: Partial<SentryWebViewOptions> } | undefined;
-    automaticHosts = options?.webViewTracing?.allowedHosts;
-  } catch {
-    // Only a diagnostic: never let it break rendering.
-    return;
-  }
-  if (!Array.isArray(automaticHosts) || automaticHosts.length === 0) {
-    return;
-  }
-  warnedAboutAutomaticWebViewTracing = true;
-  debug.warn(
-    `[${WEBVIEW_LABEL}] The webViewTracing option is set, so the native SDK also injects the trace into WebViews on allowed hosts. ` +
-      'The first script to run wins, which on Android is always the native one. Use either webViewTracing or sentryWebViewProps for a given WebView.',
-  );
-}
-
-/**
- * Only for tests: allows the one-time warning about the `webViewTracing` option to be logged again.
- *
- * @internal
- */
-export function _resetAutomaticWebViewTracingWarning(): void {
-  warnedAboutAutomaticWebViewTracing = false;
-}
-
 /**
  * Builds the script run inside the WebView before content loads. Returns an empty
  * string when there is no active trace to propagate.
+ *
+ * Also used by the automatic WebView wrapper (`webviewAutomatic.ts`), which applies it
+ * for the `webViewTracing` option.
+ *
+ * @internal
  */
-function createSentryWebViewInjection({ allowedHosts }: SentryWebViewOptions): string {
+export function createSentryWebViewInjection({ allowedHosts }: SentryWebViewOptions): string {
   // `allowedHosts` is required, but validate at runtime so a misuse (or an empty
   // list) degrades to a no-op with a warning instead of throwing during render.
   // Entries are normalized to bare lowercase hostnames so they match the page's

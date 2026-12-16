@@ -354,7 +354,7 @@ describe('Tests Native Wrapper', () => {
       expect(initParameter.enablePreWarmedAppStartTracing).toBe(false);
     });
 
-    test('forwards webViewTracing to the Native SDK', async () => {
+    test('does not pass webViewTracing to the Native SDK', async () => {
       await NATIVE.initNativeSdk({
         dsn: VALID_DSN,
         enableNative: true,
@@ -368,7 +368,8 @@ describe('Tests Native Wrapper', () => {
       expect(RNSentry.initNativeSdk).toHaveBeenCalled();
       // @ts-expect-error mock value
       const initParameter = RNSentry.initNativeSdk.mock.calls[0][0];
-      expect(initParameter.webViewTracing).toEqual({ allowedHosts: ['example.com', 'app.example.org'] });
+      // Applied in JS: the native SDKs' automatic WebView propagation must stay off.
+      expect(initParameter).not.toHaveProperty('webViewTracing');
     });
 
     test('filter beforeSend when initializing Native SDK', async () => {

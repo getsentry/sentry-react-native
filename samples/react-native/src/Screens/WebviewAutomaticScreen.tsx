@@ -1,81 +1,28 @@
 import { getTraceData } from '@sentry/core';
 import * as React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { getCurrentDsn, SENTRY_INTERNAL_DSN } from '../dsn';
 import { buildDemoPage } from './WebviewScreen';
 
 /**
- * Hosts in the `webViewTracing.allowedHosts` option (App.tsx and sentry.options.json).
+ * The host in the `webViewTracing` option (App.tsx). The inline page is loaded under
+ * this host's `baseUrl`, so its `location.hostname` matches.
  *
- * - iOS loads an inline page under this host's `baseUrl`, so the check works offline.
- *   Cocoa's automatic propagation also covers inline HTML loads.
- * - Android loads a real https page: the Sentry Android Gradle Plugin only rewrites
- *   `WebView.loadUrl`, and `react-native-webview` loads inline HTML with
- *   `loadDataWithBaseURL`, which never receives the automatic script.
- *
- * Neither host is passed to `sentryWebViewProps`: this screen relies on the
- * `webViewTracing` option alone.
+ * This screen doesn't call `sentryWebViewProps`: Sentry's Metro config resolves
+ * `react-native-webview` to a `WebView` that applies the `webViewTracing` option.
  */
-export const AUTOMATIC_WEBVIEW_IOS_HOST = 'sentry-webview-auto.local';
-export const AUTOMATIC_WEBVIEW_ANDROID_HOST = 'example.com';
+export const AUTOMATIC_WEBVIEW_HOST = 'sentry-webview-auto.local';
 
-// Runs in the loaded page and posts the injected tags back to React Native. Unlike the
-// inline demo page's own readback, it also works on pages we don't control. Polls
-// because the native script can land after this script runs.
-const READ_BACK_INJECTED_TRACE = `(function () {
-  var tries = 0;
-  function report() {
-    var trace = document.querySelector('meta[name="sentry-trace"]');
-    var baggage = document.querySelector('meta[name="baggage"]');
-    if (!trace) return false;
-    window.ReactNativeWebView.postMessage(
-      JSON.stringify({ sentryTrace: trace.content, baggage: baggage && baggage.content }),
-    );
-    return true;
-  }
-  if (!report()) {
-    var iv = setInterval(function () {
-      tries++;
-      if (report()) {
-        clearInterval(iv);
-      } else if (tries >= 200) {
-        clearInterval(iv);
-        window.ReactNativeWebView.postMessage(JSON.stringify({ sentryTrace: null }));
-      }
-    }, 100);
-  }
-})();
-true;`;
-
-function traceIdOf(sentryTrace: string | null | undefined): string | undefined {
-  return sentryTrace?.split('-')[0];
-}
-
-/**
- * The WebView gets the trace from the native SDK, which holds the trace of the React
- * Native navigation span (synced from JS) but not the JS span ids. So only the trace id
- * is compared: the span id the page receives differs from the one in React Native.
- */
 const WebviewAutomaticScreen = () => {
+  // The WebView mounts in the same commit, so it injects the trace read here.
   const [rnTrace] = React.useState(() => getTraceData()['sentry-trace']);
   const [received, setReceived] = React.useState<string | null>(null);
-  const [baggage, setBaggage] = React.useState<string | null>(null);
 
-  const rnTraceId = traceIdOf(rnTrace);
-  const connected = rnTraceId !== undefined && traceIdOf(received) === rnTraceId;
+  const connected = received != null && received === rnTrace;
 
-  const source = React.useMemo(
-    () =>
-      Platform.OS === 'android'
-        ? { uri: `https://${AUTOMATIC_WEBVIEW_ANDROID_HOST}/` }
-        : {
-            html: buildDemoPage(getCurrentDsn() ?? SENTRY_INTERNAL_DSN),
-            baseUrl: `https://${AUTOMATIC_WEBVIEW_IOS_HOST}/`,
-          },
-    [],
-  );
+  const demoPage = React.useMemo(() => buildDemoPage(getCurrentDsn() ?? SENTRY_INTERNAL_DSN), []);
 
   return (
     <View style={styles.container}>
@@ -84,13 +31,9 @@ const WebviewAutomaticScreen = () => {
         <Text style={styles.value} selectable>
           {rnTrace ?? '(no active trace)'}
         </Text>
-        <Text style={styles.label}>WebView received (from the native SDK)</Text>
+        <Text style={styles.label}>WebView received</Text>
         <Text testID="webview-automatic-received" style={styles.value} selectable>
           {received ?? '(waiting…)'}
-        </Text>
-        <Text style={styles.label}>WebView baggage</Text>
-        <Text style={styles.value} selectable>
-          {baggage ?? '-'}
         </Text>
         <Text
           testID="webview-automatic-trace-status"
@@ -99,13 +42,11 @@ const WebviewAutomaticScreen = () => {
         </Text>
       </View>
       <WebView
-        source={source}
-        injectedJavaScript={READ_BACK_INJECTED_TRACE}
+        source={{ html: demoPage, baseUrl: `https://${AUTOMATIC_WEBVIEW_HOST}/` }}
         onMessage={event => {
           try {
             const data = JSON.parse(event.nativeEvent.data);
-            setReceived(data.sentryTrace ?? '(none — not injected)');
-            setBaggage(data.baggage ?? null);
+            setReceived(data.sentryTrace ?? '(none)');
           } catch {
             // ignore non-JSON messages from the page
           }

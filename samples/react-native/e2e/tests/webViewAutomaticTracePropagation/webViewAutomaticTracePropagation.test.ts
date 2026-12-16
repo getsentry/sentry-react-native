@@ -6,9 +6,8 @@ import { maestro } from '../../utils/maestro';
 
 /**
  * Prints the texts on screen, so a failure shows how far the trace got:
- * "(none — not injected)" means the page never saw the injected meta tag, and a trace
- * with a different trace id means the native SDK injected a trace other than the
- * one active in React Native.
+ * "(none — not injected)" means the page never saw the injected meta tag, and a
+ * different trace means the WebView got a trace other than the one active in React Native.
  */
 function printScreenTexts(): void {
   try {
@@ -27,8 +26,6 @@ function printScreenTexts(): void {
   }
 }
 
-// iOS only: on Android the automatic propagation needs a page loaded from an https
-// URL, which the offline E2E environment can't serve (see WebviewAutomaticScreen).
 describe('Automatic WebView trace propagation', () => {
   it('injects the trace into a WebView on an allowed host without sentryWebViewProps', async () => {
     try {

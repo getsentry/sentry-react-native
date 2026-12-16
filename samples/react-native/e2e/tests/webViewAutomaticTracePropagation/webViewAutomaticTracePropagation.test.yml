@@ -17,11 +17,11 @@ appId: io.sentry.reactnative.sample
 - tapOn:
     id: 'webview-automatic-example-button'
 
-# The screen doesn't use `sentryWebViewProps`: the native SDK injects the trace
-# because the page's host is in the `webViewTracing` option. The page reads the
-# injected `sentry-trace` meta tag back, and React Native compares its trace id with
-# the trace that was active when the screen mounted. If the native SDK doesn't
-# inject, the status stays "not connected" and this assertion times out.
+# The screen doesn't use `sentryWebViewProps`: the Sentry Metro config resolves
+# `react-native-webview` to a WebView that applies the `webViewTracing` option. The page
+# reads the injected `sentry-trace` meta tag back, and React Native compares it with the
+# trace that was active when the screen mounted. If nothing is injected, the status stays
+# "not connected" and this assertion times out.
 - extendedWaitUntil:
     visible:
       id: 'webview-automatic-trace-status'

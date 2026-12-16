@@ -753,26 +753,19 @@ export interface BaseReactNativeOptions {
   propagateTraceparent?: boolean;
 
   /**
-   * Connects WebViews to the app's trace without calling `sentryWebViewProps` on each one.
+   * Connects every `react-native-webview` `<WebView>` to the app's trace without calling
+   * `sentryWebViewProps` on each one.
    *
-   * The native SDKs inject the current trace into every WebView page whose host is in
-   * `allowedHosts`, so a `@sentry/browser` running in the page continues the app's trace.
-   * Hosts are matched like the ones passed to `sentryWebViewProps`.
+   * Pages whose host is in `allowedHosts` get the trace that's active when the `<WebView>`
+   * mounts, so a `@sentry/browser` running in the page continues the app's trace. Hosts are
+   * matched like the ones passed to `sentryWebViewProps`. List only hosts whose content you
+   * control: every `<WebView>` in the app is covered, including the ones in your dependencies.
    *
-   * `allowedHosts` is a trust boundary: list only hosts whose content you control. Every WebView in
-   * the app is covered, including WebViews created by third-party libraries.
+   * Requires Sentry's Metro config (`withSentryConfig` or `getSentryExpoConfig`), which resolves
+   * `react-native-webview` to a version of its `WebView` that applies this option. It works the
+   * same on Android and iOS, with no native setup. Restart Metro after upgrading the SDK.
    *
-   * Requirements:
-   * - iOS and macOS: swizzling must be enabled in the native SDK (the default).
-   * - Android: the Sentry Android Gradle Plugin 6.29.0 or later with its WebView instrumentation
-   *   enabled (`tracingInstrumentation.webView`), and `androidx.webkit` (included by
-   *   `react-native-webview`). With Expo, set `experimental_android.enableWebViewInstrumentation`
-   *   in the Sentry config plugin.
-   *
-   * Use either this option or `sentryWebViewProps` for a given WebView, not both: when both inject,
-   * the script that runs first wins, and on Android that is always the native one.
-   *
-   * Has no effect when `enableNative` is `false`.
+   * A `<WebView>` that uses `sentryWebViewProps` keeps the hosts passed to it.
    *
    * @default undefined (no WebView receives the trace)
    */
