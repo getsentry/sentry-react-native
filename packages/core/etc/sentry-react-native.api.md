@@ -933,6 +933,7 @@ export const reactNativeTracingIntegration: (options?: Partial<ReactNativeTracin
 export interface ReactNativeTracingOptions {
     beforeStartSpan?: (options: StartSpanOptions) => StartSpanOptions;
     enableHTTPTimings: boolean;
+    enablePerformanceApiSpans?: boolean;
     finalTimeoutMs?: number;
     idleTimeoutMs?: number;
     ignorePerformanceApiSpans?: Array<string | RegExp>;
@@ -1359,7 +1360,7 @@ export function wrapTurboModule<T extends object>(name: string, module: T | null
 
 // Warnings were encountered during analysis:
 //
-// src/js/tracing/reactnativetracing.ts:106:3 - (ae-forgotten-export) The symbol "ReactNativeTracingState" needs to be exported by the entry point index.d.ts
+// src/js/tracing/reactnativetracing.ts:118:3 - (ae-forgotten-export) The symbol "ReactNativeTracingState" needs to be exported by the entry point index.d.ts
 // src/js/tracing/reactnavigation.ts:229:3 - (ae-forgotten-export) The symbol "RouteOverrideProvider" needs to be exported by the entry point index.d.ts
 // src/js/tracing/reactnavigation.ts:234:3 - (ae-forgotten-export) The symbol "UnsafeAction" needs to be exported by the entry point index.d.ts
 

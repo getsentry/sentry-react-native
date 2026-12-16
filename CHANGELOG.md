@@ -25,13 +25,18 @@
   - A stall is now a long task of at least `minimumStallThresholdMs` (default 50 ms). Many short tasks in a row no longer count as a stall, and a long task counts with its full duration. `stall_count`, `stall_total_time` and `stall_longest_time` can be higher or lower than before and are not comparable with earlier SDK versions, so you may need to adjust alerts and dashboards that use them. Long tasks that start while the app is not active do not count. Other environments keep the timer.
   - In all environments, only the part of a stall inside the transaction counts, and transactions with a custom end timestamp now also get stall measurements.
 
-- Add `performance.mark()` and `performance.measure()` calls that overlap a transaction as `mark` and `measure` child spans on React Native 0.82 and newer ([#7229](https://github.com/getsentry/sentry-react-native/pull/7229))
-  - Use the `ignorePerformanceApiSpans` option of `reactNativeTracingIntegration` to drop spans by name.
+- Add the `enablePerformanceApiSpans` option to `reactNativeTracingIntegration` to add the `performance.mark()` and `performance.measure()` calls that overlap a transaction as `mark` and `measure` child spans on React Native 0.82 and newer ([#7229](https://github.com/getsentry/sentry-react-native/pull/7229))
+  - The option is off by default. The spans have the origin `auto.ui.performance_api`, and the SDK skips the measures for the DevTools Performance panel, for example the measures of React in dev builds. Use `ignorePerformanceApiSpans` to drop spans by name.
 
   ```js
   Sentry.init({
     dsn: '__DSN__',
-    integrations: [Sentry.reactNativeTracingIntegration({ ignorePerformanceApiSpans: ['myMark', /^lib:/] })],
+    integrations: [
+      Sentry.reactNativeTracingIntegration({
+        enablePerformanceApiSpans: true,
+        ignorePerformanceApiSpans: ['myMark', /^lib:/],
+      }),
+    ],
   });
   ```
 

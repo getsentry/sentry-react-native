@@ -5,7 +5,7 @@ import { debug, getSpanDescendants, SPAN_STATUS_ERROR, spanToJSON, timestampInSe
 import { AppState, Platform } from 'react-native';
 
 import { isRootSpan, isSentrySpan } from '../utils/span';
-import { SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API } from './origin';
+import { isPerformanceApiSpan } from './performanceApiSpans';
 
 /**
  * Attribute used to mark root spans whose corresponding transaction event
@@ -107,16 +107,9 @@ function getMeaningfulChildSpans(span: Span): Span[] {
       child.spanContext().spanId !== span.spanContext().spanId &&
       spanToJSON(child).op !== 'ui.load.initial_display' &&
       spanToJSON(child).op !== 'navigation.processing' &&
+      // The SDK adds these spans before the span ends, so they do not make a span worth sending.
       !isPerformanceApiSpan(child),
   );
-}
-
-/**
- * The SDK adds the `mark` and `measure` spans to every idle span that they overlap, before the span ends,
- * so they do not make a span worth sending.
- */
-function isPerformanceApiSpan(span: Span): boolean {
-  return spanToJSON(span).origin === SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API;
 }
 
 /**

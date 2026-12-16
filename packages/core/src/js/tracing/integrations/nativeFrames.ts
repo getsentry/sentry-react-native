@@ -7,6 +7,7 @@ import type { NativeFramesResponse } from '../../NativeRNSentry';
 import { AsyncExpiringMap } from '../../utils/AsyncExpiringMap';
 import { isRootSpan } from '../../utils/span';
 import { NATIVE } from '../../wrapper';
+import { isPerformanceApiSpan } from '../performanceApiSpans';
 
 /**
  * Timeout from the start of a span to fetching the associated native frames.
@@ -89,7 +90,9 @@ export const nativeFramesIntegration = (): Integration => {
   };
 
   const fetchStartFramesForSpan = (span: Span): void => {
-    if (!spanIsSampled(span)) {
+    // The SDK creates and ends Performance API spans with past times when their transaction ends, so frames
+    // fetched now do not match them. Without start frames, the span end is skipped too.
+    if (!spanIsSampled(span) || isPerformanceApiSpan(span)) {
       return;
     }
 

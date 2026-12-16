@@ -4,6 +4,7 @@ import {
   debug,
   fill,
   getOriginalFunction,
+  getSpanDescendants,
   SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN,
   spanToJSON,
   startInactiveSpan,
@@ -36,16 +37,29 @@ interface UserTimingEntry {
 }
 
 /**
+ * Checks if the span is a `mark` or `measure` span of the Performance API.
+ */
+export function isPerformanceApiSpan(span: Span): boolean {
+  return spanToJSON(span).origin === SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API;
+}
+
+/**
  * Observes the `performance.mark()` and `performance.measure()` entries and adds the entries that overlap
  * a transaction as `mark` and `measure` child spans.
  *
- * An idle transaction gets the spans before it ends, so an entry in its idle time moves its trimmed end,
+ * An idle transaction gets the spans before it ends, so an entry in its own idle time moves its trimmed end,
  * as in `@sentry/browser`. Other transactions get them when the returned function processes their event.
  * Returns `undefined` when the environment does not report these entries.
  */
 export function observePerformanceApiSpans(
   client: Client,
-  ignorePerformanceApiSpans: Array<string | RegExp>,
+  {
+    ignorePerformanceApiSpans,
+    idleTimeoutMs,
+  }: {
+    ignorePerformanceApiSpans: Array<string | RegExp>;
+    idleTimeoutMs: number;
+  },
 ): ((event: Event) => void) | undefined {
   if (!supportsEntryTypes(ENTRY_TYPES)) {
     debug.log(`[${LOG_PREFIX}] Performance API spans are not supported in this environment.`);
@@ -54,12 +68,6 @@ export function observePerformanceApiSpans(
 
   const entries: UserTimingEntry[] = [];
   const devToolsMeasures = new Map<string, number>();
-  const countDevToolsMeasure = (name: string): void => {
-    devToolsMeasures.set(name, (devToolsMeasures.get(name) ?? 0) + 1);
-  };
-  wrapMeasure();
-  devToolsMeasureListeners.add(countDevToolsMeasure);
-  client.on('close', () => devToolsMeasureListeners.delete(countDevToolsMeasure));
 
   const readPending = observePerformanceEntries(client, LOG_PREFIX, ENTRY_TYPES, observed => {
     for (const { name, entryType, startTimestamp, durationMs } of observed) {
@@ -86,6 +94,14 @@ export function observePerformanceApiSpans(
     return undefined;
   }
 
+  if (wrapMeasure()) {
+    const countDevToolsMeasure = (name: string): void => {
+      devToolsMeasures.set(name, (devToolsMeasures.get(name) ?? 0) + 1);
+    };
+    devToolsMeasureListeners.add(countDevToolsMeasure);
+    client.on('close', () => devToolsMeasureListeners.delete(countDevToolsMeasure));
+  }
+
   (client as ReactNativeClient).on('beforeIdleSpanEnd', (idleSpan: Span) => {
     if (!idleSpan.isRecording()) {
       return;
@@ -93,8 +109,11 @@ export function observePerformanceApiSpans(
     readPending();
     const spanId = idleSpan.spanContext().spanId;
     const idleSpanStart = spanToJSON(idleSpan).start_timestamp;
+    // Each span end restarts the idle timeout of every open idle span, so an earlier screen can still be open.
+    // Only the entries up to the idle timeout after its own last child belong to this span.
+    const idleWindowEnd = lastChildEnd(idleSpan) + idleTimeoutMs / 1000;
     for (const entry of entries) {
-      if (entry.endTimestamp >= idleSpanStart) {
+      if (entry.endTimestamp >= idleSpanStart && entry.endTimestamp <= idleWindowEnd) {
         startInactiveSpan({
           parentSpan: idleSpan,
           name: entry.name,
@@ -136,26 +155,53 @@ export function observePerformanceApiSpans(
 }
 
 /**
+ * Returns the latest end of the finished children of the span that are not Performance API spans,
+ * or the start of the span when it has none.
+ */
+function lastChildEnd(span: Span): number {
+  let latest = spanToJSON(span).start_timestamp;
+  for (const child of getSpanDescendants(span)) {
+    const { timestamp } = spanToJSON(child);
+    if (child !== span && timestamp !== undefined && !isPerformanceApiSpan(child)) {
+      latest = Math.max(latest, timestamp);
+    }
+  }
+  return latest;
+}
+
+/**
  * React and other libraries measure for the Performance panel of DevTools with `detail.devtools`, for example
  * React measures each component render and update in dev and profiling builds. These are not timings of the app.
  * React Native does not pass `detail` to observers, so the wrapper of `performance.measure()` reports the names
  * of these measures, and the observers skip the next entry with each name.
+ *
+ * Returns `false` when the SDK cannot wrap `performance.measure()`.
  */
-function wrapMeasure(): void {
+function wrapMeasure(): boolean {
   const { performance } = RN_GLOBAL_OBJ;
-  if (!performance?.measure || getOriginalFunction(performance.measure)) {
-    return;
+  if (!performance?.measure) {
+    return false;
+  }
+  if (getOriginalFunction(performance.measure)) {
+    return true;
   }
 
-  fill(performance, 'measure', (original: (...args: unknown[]) => unknown) => {
-    return function (this: unknown, ...args: unknown[]): unknown {
-      const result = original.apply(this, args);
-      const options = args[1] as { detail?: { devtools?: unknown } } | null | undefined;
-      if (typeof options === 'object' && options?.detail?.devtools) {
-        const name = String(args[0]);
-        devToolsMeasureListeners.forEach(listener => listener(name));
-      }
-      return result;
-    };
-  });
+  try {
+    fill(performance, 'measure', (original: (...args: unknown[]) => unknown) => {
+      return function (this: unknown, ...args: unknown[]): unknown {
+        const result = original.apply(this, args);
+        const options = args[1] as { detail?: { devtools?: unknown } } | null | undefined;
+        if (typeof options === 'object' && options?.detail?.devtools) {
+          const name = String(args[0]);
+          devToolsMeasureListeners.forEach(listener => listener(name));
+        }
+        return result;
+      };
+    });
+    // `fill` logs instead of throwing when it cannot replace the method.
+    return !!getOriginalFunction(performance.measure);
+  } catch (error) {
+    debug.warn(`[${LOG_PREFIX}] Failed to wrap performance.measure(), the spans include the DevTools measures.`, error);
+    return false;
+  }
 }

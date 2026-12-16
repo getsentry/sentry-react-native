@@ -1,6 +1,7 @@
 import type { Event } from '@sentry/core';
 
-import { getClient, startInactiveSpan, timestampInSeconds } from '@sentry/core';
+import { getClient, getOriginalFunction, startInactiveSpan, timestampInSeconds } from '@sentry/core';
+import { Platform } from 'react-native';
 
 import type { ReactNativeTracingOptions } from '../../src/js/tracing/reactnativetracing';
 import type { TestClient } from '../mocks/client';
@@ -55,7 +56,10 @@ describe('Performance API spans', () => {
   const observer = (): FakePerformanceObserver => FakePerformanceObserver.instances[0]!;
 
   const setup = (options?: Partial<ReactNativeTracingOptions>): void => {
-    setupTestClient({ enableAppStartTracking: false, integrations: [reactNativeTracingIntegration(options)] });
+    setupTestClient({
+      enableAppStartTracking: false,
+      integrations: [reactNativeTracingIntegration({ enablePerformanceApiSpans: true, ...options })],
+    });
   };
 
   const sentTransaction = async (): Promise<Event | undefined> => {
@@ -86,6 +90,40 @@ describe('Performance API spans', () => {
     await getClient()?.close();
     delete RN_GLOBAL_OBJ.PerformanceObserver;
     jest.restoreAllMocks();
+  });
+
+  it('does not observe or wrap performance.measure() by default', () => {
+    const measureFn = jest.fn();
+    RN_GLOBAL_OBJ.performance!.measure = measureFn;
+
+    setupTestClient({ enableAppStartTracking: false, integrations: [reactNativeTracingIntegration()] });
+
+    expect(FakePerformanceObserver.instances).toHaveLength(0);
+    expect(RN_GLOBAL_OBJ.performance?.measure).toBe(measureFn);
+  });
+
+  it('does not observe on the web', () => {
+    const originalOS = Platform.OS;
+    Platform.OS = 'web';
+
+    setup();
+    Platform.OS = originalOS;
+
+    expect(FakePerformanceObserver.instances).toHaveLength(0);
+  });
+
+  it('does not wrap performance.measure() when the observer fails', () => {
+    const measureFn = jest.fn();
+    RN_GLOBAL_OBJ.performance!.measure = measureFn;
+    RN_GLOBAL_OBJ.PerformanceObserver = class extends FakePerformanceObserver {
+      public observe = jest.fn(() => {
+        throw new Error('observe failed');
+      });
+    };
+
+    setup();
+
+    expect(getOriginalFunction(RN_GLOBAL_OBJ.performance!.measure)).toBeUndefined();
   });
 
   it('observes buffered marks and measures', () => {
@@ -160,6 +198,33 @@ describe('Performance API spans', () => {
       }),
       expect.objectContaining({ op: 'mark', description: 'pending', start_timestamp: expect.closeTo(at(1_900), 6) }),
     ]);
+  });
+
+  it('adds an entry only to the idle transaction whose idle time it is in', async () => {
+    setup({ idleTimeoutMs: 1_000 });
+    const previousScreen = startIdleSpan(
+      { name: 'Previous screen', forceTransaction: true, startTime: at(1_000) },
+      { idleTimeout: 1_000, finalTimeout: 30_000 },
+    );
+    startInactiveSpan({ name: 'child', parentSpan: previousScreen, startTime: at(1_100) }).end(at(1_500));
+    const currentScreen = startIdleSpan(
+      { name: 'Current screen', forceTransaction: true, startTime: at(3_000) },
+      { idleTimeout: 1_000, finalTimeout: 30_000 },
+    );
+    startInactiveSpan({ name: 'child', parentSpan: currentScreen, startTime: at(3_100) }).end(at(3_500));
+    observer().emit(mark('current screen mark', 3_800));
+
+    previousScreen.end(at(5_000));
+    currentScreen.end(at(5_000));
+    await getClient<TestClient>()?.flush();
+    const events = getClient<TestClient>()!.eventQueue.filter(event => event.type === 'transaction');
+
+    const previous = events.find(event => event.transaction === 'Previous screen');
+    const current = events.find(event => event.transaction === 'Current screen');
+    expect(previous?.timestamp).toBeCloseTo(at(1_500), 6);
+    expect(performanceApiSpans(previous)).toEqual([]);
+    expect(current?.timestamp).toBeCloseTo(at(3_800), 6);
+    expect(performanceApiSpans(current)).toEqual([expect.objectContaining({ description: 'current screen mark' })]);
   });
 
   it('does not keep a touch transaction that has only Performance API spans', async () => {
