@@ -76,12 +76,16 @@ SEND_WAIT_SECONDS = 30
 # The sample's beforeSend log line (samples/react-native/src/App.tsx), one per
 # error event the JavaScript SDK sends.
 BEFORE_SEND_EVENT_ID = re.compile(r"'Event beforeSend:', '([0-9a-f]{32})'")
+# sentry-java's logcat tags: `Sentry` after the native start, `RNSentry` after
+# JavaScript restarts the native SDK (RNSentryLogger). Matched on the whole
+# message, so the ReactNativeJS lines that forward the same text don't count.
+SENTRY_JAVA_TAG = r"(?:Sentry|RNSentry)\s*"
 # sentry-java's debug line for each event it captures natively (a JVM crash, a
 # native capture call), with the sample's `"debug": true`. JavaScript events
 # reach sentry-java as envelopes and don't log it.
-NATIVE_CAPTURE_EVENT_ID = re.compile(r"D Sentry\s*: Capturing event: ([0-9a-f]{32})")
+NATIVE_CAPTURE_EVENT_ID = re.compile(rf"D {SENTRY_JAVA_TAG}: Capturing event: ([0-9a-f]{{32}})")
 # sentry-java's line right before a crash's capture line, on the same thread.
-UNCAUGHT_EXCEPTION = re.compile(r"I Sentry\s*: Uncaught exception received\.")
+UNCAUGHT_EXCEPTION = re.compile(rf"I {SENTRY_JAVA_TAG}: Uncaught exception received\.")
 # A logcat threadtime line: date, time, pid, tid, then level, tag and message.
 LOGCAT_LINE = re.compile(r"\S+ \S+\s+(\d+)\s+(\d+) (.*)")
 # The sample's beforeSendTransaction log line, one per transaction the
