@@ -133,6 +133,40 @@ class RNSentryIgnoreErrorsTest {
         verify(logger).log(eq(SentryLevel.WARNING), any<String>(), any<Throwable>())
     }
 
+    @Test
+    fun `an event is kept when matching throws`() {
+        // Java's regex engine is recursive: this pattern overflows the stack on a long message.
+        val ignoreErrors = ignoreErrors(regex = listOf("(a|b)*c"))
+        val longMessage = "ab".repeat(500_000)
+
+        assertFalse(ignoreErrors.isIgnored(messageEvent(longMessage)))
+        verify(logger).log(eq(SentryLevel.ERROR), any<String>(), any<Throwable>())
+    }
+
+    @Test
+    fun `fromOptions ignores patterns that are not an array`() {
+        val rnOptions = JavaOnlyMap.of("ignoreErrorsStr", "DropThisError", "ignoreErrorsRegex", true)
+
+        assertNull(RNSentryIgnoreErrors.fromOptions(rnOptions, logger))
+    }
+
+    @Test
+    fun `fromOptions skips entries that are not strings`() {
+        val rnOptions =
+            JavaOnlyMap.of(
+                "ignoreErrorsStr",
+                JavaOnlyArray.of(1, null, "DropThisError"),
+                "ignoreErrorsRegex",
+                JavaOnlyArray.of(true, "^Foo"),
+            )
+
+        val ignoreErrors = RNSentryIgnoreErrors.fromOptions(rnOptions, logger)!!
+
+        assertTrue(ignoreErrors.isIgnored(messageEvent("A DropThisError happened")))
+        assertTrue(ignoreErrors.isIgnored(messageEvent("Foo happened")))
+        assertFalse(ignoreErrors.isIgnored(messageEvent("1")))
+    }
+
     private fun ignoreErrors(
         regex: List<String> = emptyList(),
         str: List<String> = emptyList(),
