@@ -12,6 +12,10 @@ import * as ImagePicker from 'react-native-image-picker';
 
 import RunningIndicator from './components/RunningIndicator';
 import BundledPlaygroundScreen from './Screens/BundledPlaygroundScreen';
+import WebviewAutomaticScreen, {
+  AUTOMATIC_WEBVIEW_ANDROID_HOST,
+  AUTOMATIC_WEBVIEW_IOS_HOST,
+} from './Screens/WebviewAutomaticScreen';
 import WebviewScreen from './Screens/WebviewScreen';
 import getErrorsTab from './tabs/ErrorsTab';
 import getPerformanceTab from './tabs/PerformanceTab';
@@ -202,6 +206,11 @@ Sentry.init({
   // This should be disabled when manually initializing the native SDK
   // Note that options from JS are not passed to the native SDKs when initialized manually
   autoInitializeNativeSdk: shouldUseAutoStart(),
+  // Automatic WebView trace propagation, shown on the "Webview Automatic Example" screen.
+  // Keep in sync with sentry.options.json, which the native SDKs start from by default.
+  webViewTracing: {
+    allowedHosts: [AUTOMATIC_WEBVIEW_IOS_HOST, AUTOMATIC_WEBVIEW_ANDROID_HOST],
+  },
   enableMetrics: true,
   // Opt in to the experimental TurboModule perf logger so any native crash
   // happening inside a TurboModule call gets `contexts.turbo_module` and the
@@ -284,6 +293,11 @@ function RootNavigationContainer() {
         <StackNavigator.Screen
           name="Webview"
           component={WebviewScreen}
+          options={{ headerShown: true }}
+        />
+        <StackNavigator.Screen
+          name="WebviewAutomatic"
+          component={WebviewAutomaticScreen}
           options={{ headerShown: true }}
         />
         <StackNavigator.Screen

@@ -6,6 +6,7 @@ import type * as React from 'react';
 import { Platform } from 'react-native';
 
 import type { TouchEventBoundaryProps } from './touchevents';
+import type { SentryWebViewOptions } from './tracing/webview';
 
 import { isExpoGo } from './utils/environment';
 
@@ -750,6 +751,32 @@ export interface BaseReactNativeOptions {
    * @default false
    */
   propagateTraceparent?: boolean;
+
+  /**
+   * Connects WebViews to the app's trace without calling `sentryWebViewProps` on each one.
+   *
+   * The native SDKs inject the current trace into every WebView page whose host is in
+   * `allowedHosts`, so a `@sentry/browser` running in the page continues the app's trace.
+   * Hosts are matched like the ones passed to `sentryWebViewProps`.
+   *
+   * `allowedHosts` is a trust boundary: list only hosts whose content you control. Every WebView in
+   * the app is covered, including WebViews created by third-party libraries.
+   *
+   * Requirements:
+   * - iOS and macOS: swizzling must be enabled in the native SDK (the default).
+   * - Android: the Sentry Android Gradle Plugin 6.29.0 or later with its WebView instrumentation
+   *   enabled (`tracingInstrumentation.webView`), and `androidx.webkit` (included by
+   *   `react-native-webview`). With Expo, set `experimental_android.enableWebViewInstrumentation`
+   *   in the Sentry config plugin.
+   *
+   * Use either this option or `sentryWebViewProps` for a given WebView, not both: when both inject,
+   * the script that runs first wins, and on Android that is always the native one.
+   *
+   * Has no effect when `enableNative` is `false`.
+   *
+   * @default undefined (no WebView receives the trace)
+   */
+  webViewTracing?: SentryWebViewOptions;
 
   /**
    * Controls which log origin is captured when `enableLogs` is set to true.

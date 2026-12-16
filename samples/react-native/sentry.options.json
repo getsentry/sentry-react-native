@@ -18,5 +18,8 @@
   "spotlight": true,
   "mobileReplayOptions": {
     "networkDetailAllowUrls": ["https://api.spaceflightnewsapi.net"]
+  },
+  "webViewTracing": {
+    "allowedHosts": ["sentry-webview-auto.local", "example.com"]
   }
 }

@@ -166,6 +166,30 @@ describe('withSentryAndroidGradlePlugin', () => {
   }`);
   });
 
+  it('enables only the WebView instrumentation when enableWebViewInstrumentation is set', () => {
+    withSentryAndroidGradlePlugin(mockConfig, { enableAndroidGradlePlugin: true, enableWebViewInstrumentation: true });
+
+    const calledCallback = (withAppBuildGradle as jest.Mock).mock.calls[0][1];
+    const modifiedGradle = calledCallback({
+      modResults: { language: 'groovy', contents: mockedAppBuildGradle },
+    });
+    expect(modifiedGradle.modResults.contents).toContain(`
+      tracingInstrumentation {
+          enabled = true
+          features = []
+          logcat {
+              enabled = false
+          }
+          appStart {
+              enabled = false
+          }
+          webView {
+              enabled = true
+          }
+      }
+      autoInstallation {`);
+  });
+
   it('warnOnce if modResults is missing in build.gradle', () => {
     (withProjectBuildGradle as jest.Mock).mockImplementation((config, callback) => {
       callback({});

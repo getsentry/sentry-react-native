@@ -238,6 +238,7 @@ export interface BaseReactNativeOptions {
     spotlight?: boolean | string;
     // @deprecated
     useThreadsForMessageStack?: boolean;
+    webViewTracing?: SentryWebViewOptions;
 }
 
 export { Breadcrumb }

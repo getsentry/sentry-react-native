@@ -10,6 +10,17 @@
 
 ### Features
 
+- Add the `webViewTracing` option to connect every WebView on the allowed hosts to the app's trace without `sentryWebViewProps` ([#6961](https://github.com/getsentry/sentry-react-native/issues/6961))
+  - Android needs the Sentry Android Gradle Plugin's WebView instrumentation. With Expo, set `experimental_android.enableWebViewInstrumentation` in the config plugin.
+  - Use either this option or `sentryWebViewProps` for a given WebView. On Android the native script wins, so WebViews that also use `sentryWebViewProps` get the native trace.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    webViewTracing: { allowedHosts: ['example.com'] },
+  });
+  ```
+
 - Add `clearFeatureFlags()` to `featureFlagsIntegration` to remove all feature flags from the JavaScript scope and the native SDKs, for example after an account switch ([#7206](https://github.com/getsentry/sentry-react-native/pull/7206))
 - Add the `captureThresholdMs` option to `longTaskIntegration` to capture a warning event with the breadcrumbs for each long task that reaches the threshold ([#7147](https://github.com/getsentry/sentry-react-native/pull/7147))
   - The events are off by default. Each event has the breadcrumbs up to the end of the task, Sentry groups the events by the route at the start of the task, and an app launch captures at most 10 of these events.

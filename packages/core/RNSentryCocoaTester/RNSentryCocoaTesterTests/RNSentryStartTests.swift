@@ -30,6 +30,23 @@ final class RNSentryStartTests: XCTestCase {
         assertReactDefaults(actualOptions)
     }
 
+    func testCreateOptionsSetsWebViewTracingAllowedHosts() throws {
+        let options = try RNSentryStart.createOptions(with: [
+            "dsn": "https://abcd@efgh.ingest.sentry.io/123456",
+            "webViewTracing": ["allowedHosts": ["example.com", "app.example.org"]]
+        ])
+
+        XCTAssertEqual(options.webViewTracing?.allowedHosts, ["example.com", "app.example.org"])
+    }
+
+    func testCreateOptionsLeavesWebViewTracingUnsetWithoutTheOption() throws {
+        let options = try RNSentryStart.createOptions(with: [
+            "dsn": "https://abcd@efgh.ingest.sentry.io/123456"
+        ])
+
+        XCTAssertNil(options.webViewTracing)
+    }
+
     func testCreateOptionsSetsMetricKitHangReportingMode() throws {
         let options = try RNSentryStart.createOptions(with: [
             "dsn": "https://abcd@efgh.ingest.sentry.io/123456",

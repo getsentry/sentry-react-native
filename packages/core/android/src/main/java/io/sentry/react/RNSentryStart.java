@@ -242,6 +242,8 @@ final class RNSentryStart {
     // Configure Android UI Profiling
     configureAndroidProfiling(options, rnOptions, logger);
 
+    configureWebViewTracing(options, rnOptions);
+
     // Exclude Dev Server and Sentry Dsn request from Breadcrumbs
     String dsn = rnOptions.hasKey("dsn") ? getURLFromDSN(rnOptions.getString("dsn")) : null;
     String devServerUrl =
@@ -324,6 +326,29 @@ final class RNSentryStart {
             "UI Profiling startOnAppStart must be a boolean, ignoring invalid value");
       }
     }
+  }
+
+  /**
+   * Sets the hosts the Sentry Android Gradle Plugin's WebView instrumentation propagates the trace
+   * to. Without the plugin's instrumentation the hosts are set but nothing reads them. Entries that
+   * aren't strings are ignored; the Android SDK normalizes and validates the rest. Package-private
+   * for unit testing.
+   */
+  static void configureWebViewTracing(
+      @NotNull SentryAndroidOptions options, @NotNull ReadableMap rnOptions) {
+    if (!rnOptions.hasKey("webViewTracing")
+        || rnOptions.getType("webViewTracing") != ReadableType.Map) {
+      return;
+    }
+    @Nullable final ReadableMap webViewTracing = rnOptions.getMap("webViewTracing");
+    if (webViewTracing == null
+        || !webViewTracing.hasKey("allowedHosts")
+        || webViewTracing.getType("allowedHosts") != ReadableType.Array) {
+      return;
+    }
+    options
+        .getWebViewTracing()
+        .setAllowedHosts(toStringList(webViewTracing.getArray("allowedHosts")));
   }
 
   /**

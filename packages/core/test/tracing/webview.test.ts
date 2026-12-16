@@ -1,6 +1,10 @@
-import { getClient, getTraceData } from '@sentry/core';
+import { debug, getClient, getTraceData } from '@sentry/core';
 
-import { sentryWebViewProps, WEBVIEW_INTEGRATION_NAME } from '../../src/js/tracing/webview';
+import {
+  _resetAutomaticWebViewTracingWarning,
+  sentryWebViewProps,
+  WEBVIEW_INTEGRATION_NAME,
+} from '../../src/js/tracing/webview';
 
 jest.mock('@sentry/core', () => {
   const actual = jest.requireActual('@sentry/core');
@@ -466,5 +470,82 @@ describe('sentryWebViewProps feature adoption marker', () => {
     mockGetTraceData.mockReturnValue({ 'sentry-trace': SENTRY_TRACE });
 
     expect(() => sentryWebViewProps({ allowedHosts: ['example.com'] })).not.toThrow();
+  });
+});
+
+describe('sentryWebViewProps with the webViewTracing option', () => {
+  let warnSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    warnSpy = jest.spyOn(debug, 'warn').mockImplementation(() => undefined);
+    mockGetTraceData.mockReturnValue({ 'sentry-trace': SENTRY_TRACE, baggage: BAGGAGE });
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
+    mockGetClient.mockReset();
+    mockGetTraceData.mockReset();
+    _resetAutomaticWebViewTracingWarning();
+  });
+
+  function mockClientWithOptions(options: Record<string, unknown>): void {
+    mockGetClient.mockReturnValue({
+      getOptions: () => options,
+      getIntegrationByName: () => undefined,
+      addIntegration: jest.fn(),
+    });
+  }
+
+  function automaticTracingWarnings(): unknown[][] {
+    return warnSpy.mock.calls.filter(([message]) => String(message).includes('webViewTracing option is set'));
+  }
+
+  it('warns that the native script takes precedence when webViewTracing has hosts', () => {
+    mockClientWithOptions({ webViewTracing: { allowedHosts: ['example.com'] } });
+
+    sentryWebViewProps({ allowedHosts: ['example.com'] });
+
+    expect(automaticTracingWarnings()).toHaveLength(1);
+    expect(automaticTracingWarnings()[0][0]).toContain('on Android is always the native one');
+  });
+
+  it('warns only once across calls', () => {
+    mockClientWithOptions({ webViewTracing: { allowedHosts: ['example.com'] } });
+
+    sentryWebViewProps({ allowedHosts: ['example.com'] });
+    sentryWebViewProps({ allowedHosts: ['example.com'] });
+
+    expect(automaticTracingWarnings()).toHaveLength(1);
+  });
+
+  it('does not warn when webViewTracing is not set', () => {
+    mockClientWithOptions({});
+
+    sentryWebViewProps({ allowedHosts: ['example.com'] });
+
+    expect(automaticTracingWarnings()).toHaveLength(0);
+  });
+
+  it('does not warn when webViewTracing has no hosts', () => {
+    mockClientWithOptions({ webViewTracing: { allowedHosts: [] } });
+
+    sentryWebViewProps({ allowedHosts: ['example.com'] });
+
+    expect(automaticTracingWarnings()).toHaveLength(0);
+  });
+
+  it('still returns the injection when reading the client options throws', () => {
+    mockGetClient.mockReturnValue({
+      getOptions: () => {
+        throw new Error('broken client');
+      },
+      getIntegrationByName: () => undefined,
+      addIntegration: jest.fn(),
+    });
+
+    const props = sentryWebViewProps({ allowedHosts: ['example.com'] });
+
+    expect(props.injectedJavaScriptBeforeContentLoaded).toContain(SENTRY_TRACE);
+    expect(automaticTracingWarnings()).toHaveLength(0);
   });
 });

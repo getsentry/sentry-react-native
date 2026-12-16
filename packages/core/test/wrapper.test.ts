@@ -354,6 +354,23 @@ describe('Tests Native Wrapper', () => {
       expect(initParameter.enablePreWarmedAppStartTracing).toBe(false);
     });
 
+    test('forwards webViewTracing to the Native SDK', async () => {
+      await NATIVE.initNativeSdk({
+        dsn: VALID_DSN,
+        enableNative: true,
+        autoInitializeNativeSdk: true,
+        webViewTracing: { allowedHosts: ['example.com', 'app.example.org'] },
+        devServerUrl: undefined,
+        defaultSidecarUrl: undefined,
+        mobileReplayOptions: undefined,
+      });
+
+      expect(RNSentry.initNativeSdk).toHaveBeenCalled();
+      // @ts-expect-error mock value
+      const initParameter = RNSentry.initNativeSdk.mock.calls[0][0];
+      expect(initParameter.webViewTracing).toEqual({ allowedHosts: ['example.com', 'app.example.org'] });
+    });
+
     test('filter beforeSend when initializing Native SDK', async () => {
       await NATIVE.initNativeSdk({
         dsn: VALID_DSN,
