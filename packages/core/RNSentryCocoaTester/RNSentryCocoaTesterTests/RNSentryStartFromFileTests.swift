@@ -8,6 +8,12 @@ final class RNSentryStartFromFileTests: XCTestCase {
         SentrySDK.close()
     }
 
+    override func tearDown() {
+        // The configureOptions callback is kept for the whole process, forget it for the tests that follow.
+        RNSentryStart.setConfigureOptions(nil)
+        super.tearDown()
+    }
+
     func testNoThrowOnMissingOptionsFile() {
         var wasConfigurationCalled = false
 
@@ -130,6 +136,48 @@ final class RNSentryStartFromFileTests: XCTestCase {
         XCTAssertNil(error)
         XCTAssertTrue(SentrySDK.isEnabled)
         XCTAssertEqual(SentrySDK.internal.options.dsn, "https://abcd@efgh.ingest.sentry.io/123456")
+    }
+
+    func testStartFromJsAppliesConfigureOptionsAgain() throws {
+        RNSentrySDK.start(getNonExistingOptionsPath(), configureOptions: { options in
+            options.dsn = "https://abcd@efgh.ingest.sentry.io/123456"
+            options.beforeSend = { event in
+                event.tags = ["native-before-send": "true"]
+                return event
+            }
+        })
+
+        var error: NSError?
+        RNSentryStart.start(options: ["dsn": "https://abcd@efgh.ingest.sentry.io/123456"], error: &error)
+
+        XCTAssertNil(error)
+        let actualEvent = SentrySDK.internal.options.beforeSend?(Event())
+        XCTAssertEqual(actualEvent?.tags?["native-before-send"], "true")
+    }
+
+    func testStartFromJsAppliesConfigureOptionsAfterJsOptionsAndReactDefaults() throws {
+        var distSeenByConfigureOptions: String?
+        var enableCaptureFailedRequestsSeenByConfigureOptions: Bool?
+        RNSentrySDK.start(getNonExistingOptionsPath(), configureOptions: { options in
+            distSeenByConfigureOptions = options.dist
+            enableCaptureFailedRequestsSeenByConfigureOptions = options.enableCaptureFailedRequests
+            options.environment = "native-environment"
+        })
+
+        var error: NSError?
+        RNSentryStart.start(options: [
+            "dsn": "https://abcd@efgh.ingest.sentry.io/123456",
+            "dist": "js-dist",
+            "environment": "js-environment",
+            "enableCaptureFailedRequests": true
+        ], error: &error)
+
+        XCTAssertNil(error)
+        XCTAssertEqual(distSeenByConfigureOptions, "js-dist")
+        XCTAssertEqual(enableCaptureFailedRequestsSeenByConfigureOptions, false)
+        let actualOptions = SentrySDK.internal.options
+        XCTAssertEqual(actualOptions.dist, "js-dist")
+        XCTAssertEqual(actualOptions.environment, "native-environment")
     }
 
     func writeTemporaryOptionsFile(_ content: String) throws -> String {

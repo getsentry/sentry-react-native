@@ -253,6 +253,8 @@ public class RNSentryModuleImpl {
           rnOptions,
           getCurrentActivity(),
           options -> {
+            // The JS options don't carry the configuration of the native init, apply it again
+            RNSentrySDK.applyNativeConfiguration(options);
             // Use our custom logger that forwards to JS
             options.setLogger(rnLogger);
           },

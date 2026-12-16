@@ -11,6 +11,7 @@
 #import "RNSentryReplayBreadcrumbConverter.h"
 #import "RNSentryReplayMask.h"
 #import "RNSentryReplayUnmask.h"
+#import "RNSentryStart+Test.h"
 #import "RNSentryStart.h"
 #import "RNSentryTimeToDisplay.h"
 #import "RNSentryVersion.h"
