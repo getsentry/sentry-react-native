@@ -30,6 +30,8 @@
 - Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7222](https://github.com/getsentry/sentry-react-native/pull/7222))
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
 - On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
+- Keep the options set in the `RNSentrySDK.init(context, configuration)` (Android) and `RNSentrySDK.start(configureOptions:)` (iOS) callbacks when `Sentry.init` in JS restarts the native SDK ([#7235](https://github.com/getsentry/sentry-react-native/pull/7235))
+  - The callback now runs again on each restart from JS, after the JS options. A native `beforeSend` or a disabled integration no longer ends when JS starts, and a value the callback sets replaces the same JS option in the native SDK.
 
 ### Dependencies
 

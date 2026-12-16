@@ -1,4 +1,5 @@
 #import "RNSentrySDK.h"
+#import "RNSentryStart+Private.h"
 #import "RNSentryStart.h"
 #import "RNSentrySwiftBridge.h"
 #import <Sentry/Sentry.h>
@@ -23,6 +24,8 @@ static NSString *SENTRY_OPTIONS_RESOURCE_TYPE = @"json";
 
 + (void)start:(NSString *)path configureOptions:(void (^)(SentryOptions *options))configureOptions
 {
+    [RNSentryStart setConfigureOptions:configureOptions];
+
     NSError *readError = nil;
     NSError *parseError = nil;
     NSError *optionsError = nil;

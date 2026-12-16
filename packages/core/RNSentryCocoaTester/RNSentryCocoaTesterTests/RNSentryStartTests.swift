@@ -3,6 +3,12 @@ import XCTest
 
 final class RNSentryStartTests: XCTestCase {
 
+    override func tearDown() {
+        // The configureOptions callback is kept for the whole process, forget it for the tests that follow.
+        RNSentryStart.setConfigureOptions(nil)
+        super.tearDown()
+    }
+
     func testStartDoesNotThrowWithoutConfigure() {
         RNSentrySDK.start(configureOptions: nil)
     }

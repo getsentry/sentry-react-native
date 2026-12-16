@@ -7,7 +7,9 @@ import io.sentry.Sentry;
 import io.sentry.SentryLevel;
 import io.sentry.android.core.AndroidLogger;
 import io.sentry.android.core.SentryAndroidOptions;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.json.JSONObject;
 
 public final class RNSentrySDK {
@@ -15,6 +17,12 @@ public final class RNSentrySDK {
   private static final String NAME = "RNSentrySDK";
 
   private static final ILogger logger = new AndroidLogger(NAME);
+
+  // The configuration of the last native init. It is not part of the JS options, so a start
+  // requested from JS has to apply it again. Atomic because the two starts can come from different
+  // threads.
+  private static final AtomicReference<Sentry.OptionsConfiguration<SentryAndroidOptions>>
+      nativeConfiguration = new AtomicReference<>();
 
   private RNSentrySDK() {
     throw new AssertionError("Utility class should not be instantiated");
@@ -25,6 +33,7 @@ public final class RNSentrySDK {
       @NotNull Sentry.OptionsConfiguration<SentryAndroidOptions> configuration,
       @NotNull String configurationFile,
       @NotNull ILogger logger) {
+    nativeConfiguration.set(configuration);
     try {
       JSONObject jsonObject =
           RNSentryJsonUtils.getOptionsFromConfigurationFile(context, configurationFile, logger);
@@ -46,8 +55,23 @@ public final class RNSentrySDK {
   }
 
   /**
+   * Applies the configuration of the last native init, if there was one, to the options of a start
+   * requested from JS.
+   */
+  static void applyNativeConfiguration(@NotNull SentryAndroidOptions options) {
+    final @Nullable Sentry.OptionsConfiguration<SentryAndroidOptions> configuration =
+        nativeConfiguration.get();
+    if (configuration != null) {
+      configuration.configure(options);
+    }
+  }
+
+  /**
    * @experimental Start the Native Android SDK with the provided configuration options. Uses as a
    *     base configurations the `sentry.options.json` configuration file if it exists.
+   *     <p>The configuration is kept and applied again, after the JS options, each time
+   *     `Sentry.init` in JS restarts the Native Android SDK. That call can come from a different
+   *     thread.
    * @param context Android Context
    * @param configuration configuration options
    */

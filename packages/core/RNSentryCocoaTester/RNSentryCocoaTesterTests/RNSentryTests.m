@@ -970,6 +970,43 @@ XCTAssertEqual(actualOptions.tracesSampler, nil, @"Traces sampler should not be 
     XCTAssertNil(result, @"Event with matching event.message.formatted should be dropped");
 }
 
+- (void)testStartIgnoreErrorsRunsBeforeBeforeSendOfConfigureOptions
+{
+    __block NSUInteger configureOptionsBeforeSendCalls = 0;
+    [RNSentryStart setConfigureOptions:^(SentryOptions *options) {
+        XCTAssertNil(options.beforeSend);
+        options.beforeSend = ^SentryEvent *(SentryEvent *event) {
+            configureOptionsBeforeSendCalls++;
+            return event;
+        };
+    }];
+    RNSentry *rnSentry = [[RNSentry alloc] init];
+    NSError *error = nil;
+    NSMutableDictionary *mockedOptions = [@{
+        @"dsn" : @"https://abc@def.ingest.sentry.io/1234567",
+        @"ignoreErrorsStr" : @[ @"DropThisError" ]
+    } mutableCopy];
+    mockedOptions = [rnSentry prepareOptions:mockedOptions];
+    [RNSentryStart startWithOptions:mockedOptions error:&error];
+    [RNSentryStart setConfigureOptions:nil];
+    XCTAssertNil(error);
+    SentryOptions *options = RNSentryInternal.options;
+
+    SentryEvent *ignoredEvent = [[SentryEvent alloc] init];
+    SentryMessage *ignoredMessage =
+        [[SentryMessage alloc] initWithFormatted:@"DropThisError: should be dropped"];
+    ignoredMessage.message = @"DropThisError: should be dropped";
+    ignoredEvent.message = ignoredMessage;
+    XCTAssertNil(
+        options.beforeSend(ignoredEvent), @"Event matching ignoreErrors should be dropped");
+    XCTAssertEqual(configureOptionsBeforeSendCalls, 0);
+
+    SentryEvent *keptEvent = [[SentryEvent alloc] init];
+    XCTAssertNotNil(
+        options.beforeSend(keptEvent), @"Event not matching ignoreErrors should be kept");
+    XCTAssertEqual(configureOptionsBeforeSendCalls, 1);
+}
+
 - (void)testStartIgnoreErrorsDoesNotDropNonMatchingEvent
 {
     RNSentry *rnSentry = [[RNSentry alloc] init];

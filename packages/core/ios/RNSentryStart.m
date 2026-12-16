@@ -1,6 +1,7 @@
 #import "RNSentryStart.h"
 #import "RNSentryExperimentalOptions.h"
 #import "RNSentryReplay.h"
+#import "RNSentryStart+Private.h"
 #import "RNSentryVersion.h"
 
 // `postDidBecomeActiveNotification` below references `UIApplication`/`NSApplication`
@@ -17,7 +18,18 @@
 #import <Sentry/Sentry.h>
 @import Sentry;
 
+// The configureOptions callback of the last native start. It is not part of the JS options, so a
+// start requested from JS has to apply it again.
+static void (^nativeConfigureOptions)(SentryOptions *options);
+
 @implementation RNSentryStart
+
++ (void)setConfigureOptions:(void (^)(SentryOptions *options))configureOptions
+{
+    @synchronized([RNSentryStart class]) {
+        nativeConfigureOptions = [configureOptions copy];
+    }
+}
 
 + (void)startWithOptions:(NSDictionary *_Nonnull)javascriptOptions
                    error:(NSError *_Nullable *_Nullable)errorPointer
@@ -30,6 +42,7 @@
         return;
     }
     [self updateWithReactDefaults:options];
+    [self updateWithConfigureOptions:options];
     [self updateWithReactFinals:options];
     NSString *jsSdkVersion = nil;
     id jsSdkVersionValue = javascriptOptions[@"sdkVersion"];
@@ -239,6 +252,39 @@
     options.tracesSampler = nil;
     // Note: enableTracing property is deprecated in Sentry Cocoa SDK v7
     // Tracing is disabled by setting tracesSampleRate and tracesSampler to nil
+}
+
+/**
+ * This function applies the configureOptions callback of the last manual native initialization, if
+ * there was one, to the options of a start requested from JS.
+ */
++ (void)updateWithConfigureOptions:(SentryOptions *)options
+{
+    void (^configureOptions)(SentryOptions *options);
+    @synchronized([RNSentryStart class]) {
+        configureOptions = nativeConfigureOptions;
+    }
+    if (configureOptions == nil) {
+        return;
+    }
+
+    // The JS options carry a beforeSend of RNSentry (duplicate JS errors, ignoreErrors). The
+    // callback gets the options without it, as during the manual native initialization, and the
+    // beforeSend it sets runs after the one of RNSentry.
+    SentryBeforeSendEventCallback reactBeforeSend = options.beforeSend;
+    options.beforeSend = nil;
+    configureOptions(options);
+    SentryBeforeSendEventCallback userBeforeSend = options.beforeSend;
+    if (reactBeforeSend == nil) {
+        return;
+    }
+    options.beforeSend = ^SentryEvent *(SentryEvent *event) {
+        SentryEvent *reactEvent = reactBeforeSend(event);
+        if (reactEvent == nil || userBeforeSend == nil) {
+            return reactEvent;
+        }
+        return userBeforeSend(reactEvent);
+    };
 }
 
 /**
