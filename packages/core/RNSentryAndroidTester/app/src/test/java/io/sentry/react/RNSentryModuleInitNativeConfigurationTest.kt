@@ -2,6 +2,7 @@ package io.sentry.react
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.Promise
 import io.sentry.Hint
@@ -13,6 +14,8 @@ import io.sentry.android.core.SentryAndroid
 import io.sentry.android.core.SentryAndroidOptions
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mockStatic
@@ -99,6 +102,25 @@ class RNSentryModuleInitNativeConfigurationTest {
 
         options.logger.log(SentryLevel.ERROR, "test")
         verifyNoInteractions(nativeLogger)
+    }
+
+    @Test
+    fun `initNativeSdk drops native events matching ignoreErrors even when the configuration sets a beforeSend`() {
+        var nativeBeforeSendCalls = 0
+        val configuration =
+            OptionsConfiguration<SentryAndroidOptions> { options ->
+                options.setBeforeSend { event, _ ->
+                    nativeBeforeSendCalls++
+                    event
+                }
+            }
+        val rnOptions = JavaOnlyMap.of("dsn", DSN, "ignoreErrorsStr", JavaOnlyArray.of("DropThisError"))
+
+        val options = startFromNativeThenFromJs(configuration, rnOptions)
+
+        assertNull(options.beforeSend!!.execute(SentryEvent(RuntimeException("DropThisError: native")), Hint()))
+        assertNotNull(options.beforeSend!!.execute(SentryEvent(RuntimeException("Keep this native exception")), Hint()))
+        assertEquals(1, nativeBeforeSendCalls)
     }
 
     /**
