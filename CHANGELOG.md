@@ -32,7 +32,7 @@
 - On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
 - Keep the options set in the `RNSentrySDK.init(context, configuration)` (Android) and `RNSentrySDK.start(configureOptions:)` (iOS) callbacks when `Sentry.init` in JS restarts the native SDK ([#7235](https://github.com/getsentry/sentry-react-native/pull/7235))
   - The callback now runs again on each restart from JS, after the JS options. A native `beforeSend` or a disabled integration no longer ends when JS starts, and a value the callback sets replaces the same JS option in the native SDK.
-- Apply `ignoreErrors` to native events again on Android, and to native messages on iOS
+- Apply `ignoreErrors` to native events again on Android, and to native messages on iOS ([#7236](https://github.com/getsentry/sentry-react-native/pull/7236))
   - On Android, native events that match, including native crashes, are dropped again, as before 8.0.0. Regex patterns now match anywhere in the message, as in JavaScript and on iOS, and patterns set in `AndroidManifest.xml` are kept.
 
 ### Dependencies
