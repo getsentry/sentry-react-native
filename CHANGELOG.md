@@ -32,6 +32,7 @@
 - On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
 - Keep the options set in the `RNSentrySDK.init(context, configuration)` (Android) and `RNSentrySDK.start(configureOptions:)` (iOS) callbacks when `Sentry.init` in JS restarts the native SDK ([#7235](https://github.com/getsentry/sentry-react-native/pull/7235))
   - The callback now runs again on each restart from JS, after the JS options. A native `beforeSend` or a disabled integration no longer ends when JS starts, and a value the callback sets replaces the same JS option in the native SDK.
+- On React Native < 0.79 with Hermes, `pod install` no longer needs `use_modular_headers!` in your `Podfile` ([#7158](https://github.com/getsentry/sentry-react-native/issues/7158))
 
 ### Dependencies
 
@@ -599,8 +600,8 @@
 
 <!-- prettier-ignore-start -->
 > [!WARNING]
-> **Action required if you target React Native < 0.75.**
-> `RNSentry` now ships Swift code, which makes it a Swift pod under CocoaPods. If your `Podfile` doesn't already modularize React Native's ObjC pods (RN >= 0.75 does this by default), add `use_modular_headers!` to your `ios/Podfile` before running `pod install`. Otherwise `pod install` fails with an error like:
+> **Action required if you target React Native < 0.79.**
+> `RNSentry` now ships Swift code, which makes it a Swift pod under CocoaPods. If your `Podfile` doesn't already modularize React Native's ObjC pods (RN >= 0.79 does this by default), add `use_modular_headers!` to your `ios/Podfile` before running `pod install`. Otherwise `pod install` fails with an error like:
 > `The Swift pod 'RNSentry' depends upon 'React-hermes', which does not define modules.`
 <!-- prettier-ignore-end -->
 
@@ -752,7 +753,7 @@
 
 ### Changes
 
-- **iOS:** On React Native versions where `React-hermes` (or another RN pod) is not modularized by default (e.g. RN 0.71), add `use_modular_headers!` to your `ios/Podfile` above the `target` block. This is required because the `RNSentry` pod now contains Swift code (the new `RNSentryInternal` bridge over `SentrySDK.internal`) and CocoaPods refuses to integrate a Swift pod against non-modular ObjC dependencies. Newer React Native versions require no change ([#6380](https://github.com/getsentry/sentry-react-native/pull/6380)).
+- **iOS:** On React Native < 0.79, where `React-hermes` is not modularized by default, add `use_modular_headers!` to your `ios/Podfile` above the `target` block. This is required because the `RNSentry` pod now contains Swift code (the new `RNSentryInternal` bridge over `SentrySDK.internal`) and CocoaPods refuses to integrate a Swift pod against non-modular ObjC dependencies. Newer React Native versions require no change ([#6380](https://github.com/getsentry/sentry-react-native/pull/6380)).
 
 ### Fixes
 
