@@ -38,11 +38,11 @@ const READ_BACK_INJECTED_TRACE = `(function () {
   if (!report()) {
     var iv = setInterval(function () {
       tries++;
-      if (report() || tries >= 200) {
+      if (report()) {
         clearInterval(iv);
-        if (tries >= 200) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ sentryTrace: null }));
-        }
+      } else if (tries >= 200) {
+        clearInterval(iv);
+        window.ReactNativeWebView.postMessage(JSON.stringify({ sentryTrace: null }));
       }
     }, 100);
   }
