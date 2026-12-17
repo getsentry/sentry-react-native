@@ -6,6 +6,18 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
+## Unreleased
+
+### Fixes
+
+- Fix `dedupeIntegration` sending repeated identical errors when a later integration or `beforeSend` changes the previous event in place, for example its stack frames ([#27358](https://github.com/getsentry/sentry-javascript/pull/27358))
+
+### Dependencies
+
+- Bump JavaScript SDK from v10.78.1 to v10.78.2 ([#7247](https://github.com/getsentry/sentry-react-native/pull/7247))
+  - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#10782)
+  - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.1...10.78.2)
+
 ## 8.40.0
 
 ### Features

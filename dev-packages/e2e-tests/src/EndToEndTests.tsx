@@ -4,6 +4,10 @@ import { StatusBar, Text, View } from 'react-native';
 
 const E2E_TESTS_READY_TEXT = 'E2E Tests Ready';
 
+// A unique message per capture keeps the Dedupe integration from dropping a repeated
+// exception, e.g. when a flow taps "Capture Exception" twice.
+let captureExceptionCount = 0;
+
 const EndToEndTestsScreen = (): React.JSX.Element => {
   const [isReady, setIsReady] = React.useState(false);
   const [eventId, setEventId] = React.useState<string | null>(null);
@@ -52,7 +56,7 @@ const EndToEndTestsScreen = (): React.JSX.Element => {
     {
       id: 'captureException',
       name: 'Capture Exception',
-      action: () => Sentry.captureException(new Error('captureException test')),
+      action: () => Sentry.captureException(new Error(`captureException test #${(captureExceptionCount += 1)}`)),
     },
     {
       id: 'unhandledPromiseRejection',
