@@ -117,14 +117,6 @@ class RNSentryIgnoreErrorsTest {
     }
 
     @Test
-    fun `patterns match the throwable when the exceptions are not set`() {
-        val ignoreErrors = ignoreErrors(str = listOf("IllegalStateException: Boom"))
-
-        assertTrue(ignoreErrors.isIgnored(SentryEvent(IllegalStateException("Boom"))))
-        assertFalse(ignoreErrors.isIgnored(SentryEvent(IllegalStateException())))
-    }
-
-    @Test
     fun `an invalid regex is skipped and logged`() {
         val ignoreErrors = ignoreErrors(regex = listOf("[unclosed", "^Valid"))
 

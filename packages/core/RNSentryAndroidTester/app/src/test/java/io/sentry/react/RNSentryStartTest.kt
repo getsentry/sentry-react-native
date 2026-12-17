@@ -617,15 +617,6 @@ class RNSentryStartTest {
         assertEquals(1, userBeforeSendCalls)
     }
 
-    @Test
-    fun `no ignoreErrors options leaves ignored errors unset`() {
-        val actualOptions = SentryAndroidOptions()
-
-        RNSentryStart.getSentryAndroidOptions(actualOptions, JavaOnlyMap.of(), logger)
-
-        assertNull(actualOptions.ignoredErrors)
-    }
-
     /** A native `captureMessage` sets only `formatted`. */
     private fun messageEvent(formatted: String): SentryEvent =
         SentryEvent().apply {

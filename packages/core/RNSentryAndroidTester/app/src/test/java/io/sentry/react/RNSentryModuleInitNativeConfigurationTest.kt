@@ -12,6 +12,7 @@ import io.sentry.SentryEvent
 import io.sentry.SentryLevel
 import io.sentry.android.core.SentryAndroid
 import io.sentry.android.core.SentryAndroidOptions
+import io.sentry.protocol.SentryException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -118,10 +119,21 @@ class RNSentryModuleInitNativeConfigurationTest {
 
         val options = startFromNativeThenFromJs(configuration, rnOptions)
 
-        assertNull(options.beforeSend!!.execute(SentryEvent(RuntimeException("DropThisError: native")), Hint()))
-        assertNotNull(options.beforeSend!!.execute(SentryEvent(RuntimeException("Keep this native exception")), Hint()))
+        assertNull(options.beforeSend!!.execute(exceptionEvent("DropThisError: native"), Hint()))
+        assertNotNull(options.beforeSend!!.execute(exceptionEvent("Keep this native exception"), Hint()))
         assertEquals(1, nativeBeforeSendCalls)
     }
+
+    private fun exceptionEvent(value: String): SentryEvent =
+        SentryEvent().apply {
+            exceptions =
+                listOf(
+                    SentryException().apply {
+                        type = "RuntimeException"
+                        this.value = value
+                    },
+                )
+        }
 
     /**
      * Starts with [RNSentrySDK] as the app does at launch, then with `initNativeSdk` as `Sentry.init`

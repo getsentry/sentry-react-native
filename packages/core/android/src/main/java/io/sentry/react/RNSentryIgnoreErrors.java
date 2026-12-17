@@ -114,22 +114,17 @@ final class RNSentryIgnoreErrors {
       addIfNotNull(texts, message.getMessage());
     }
 
-    // The thrown exception is the last one. Events not processed yet only have the throwable.
-    @Nullable String type = null;
-    @Nullable String value = null;
+    // The thrown exception is the last one.
     final @Nullable List<SentryException> exceptions = event.getExceptions();
     if (exceptions != null && !exceptions.isEmpty()) {
       final SentryException thrown = exceptions.get(exceptions.size() - 1);
-      type = thrown.getType();
-      value = thrown.getValue();
-    } else if (event.getThrowable() != null) {
-      type = event.getThrowable().getClass().getSimpleName();
-      value = event.getThrowable().getMessage();
-    }
-    if (value != null && !value.isEmpty()) {
-      texts.add(value);
-      if (type != null) {
-        texts.add(type + ": " + value);
+      final @Nullable String type = thrown.getType();
+      final @Nullable String value = thrown.getValue();
+      if (value != null && !value.isEmpty()) {
+        texts.add(value);
+        if (type != null) {
+          texts.add(type + ": " + value);
+        }
       }
     }
     return texts;
