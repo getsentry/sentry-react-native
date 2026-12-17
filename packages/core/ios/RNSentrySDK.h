@@ -21,6 +21,9 @@ SENTRY_NO_INIT
  * The `configureOptions` callback can overwrite the config file options
  * and add non-serializable items to the options object.
  *
+ * The callback is kept and called again, after the JS options are applied, each time `Sentry.init`
+ * in JS restarts the native SDK.
+ *
  * @discussion Call this method on the main thread. When calling it from a background thread, the
  * SDK starts on the main thread async.
  */

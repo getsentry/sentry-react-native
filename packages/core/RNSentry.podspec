@@ -50,9 +50,7 @@ Pod::Spec.new do |s|
   # the sole ObjC↔Swift bridge over `SentrySDK.internal.*` — every `.m`/
   # `.mm` file in this pod calls into it. That makes RNSentry a Swift pod
   # in CocoaPods' eyes, which in turn requires modular headers from its
-  # ObjC dependencies. Users on React Native < 0.75 (where `React-hermes`
-  # and friends aren't modularized by default) must add
-  # `use_modular_headers!` to their Podfile — see CHANGELOG.
+  # ObjC dependencies.
   s.source_files = 'ios/**/*.{h,m,mm,swift}', 'cpp/**/*.{h,cpp}'
   # `ios/include/RNSentry/` mirrors the public headers for Swift Package
   # Manager, which has no header maps (see `Package.swift`). CocoaPods builds
@@ -256,8 +254,10 @@ Pod::Spec.new do |s|
     end
   end
 
+  # Only `hermes-engine`: it provides `<hermes/hermes.h>`. Depending on
+  # `React-hermes` breaks `pod install` on RN < 0.79, where it doesn't
+  # define a module and RNSentry is a Swift pod.
   if is_using_hermes then
-    s.dependency 'React-hermes'
     s.dependency 'hermes-engine'
   end
 end

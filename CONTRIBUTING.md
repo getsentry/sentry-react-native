@@ -39,6 +39,13 @@ Every line we merge is code we maintain long-term for hundreds of thousands of a
 
 You are welcome to use whatever tools you prefer for making a contribution. However, any changes you propose have to be understood, reviewed and tested by you, a human, first, before you submit a pull request with them for the Sentry team to review. If we feel like that didn't happen, we will close the PR outright. For example, we won't review visibly AI-generated PRs from an agent instructed to look for and "fix" open issues in the repo. This aligns with our SDK principle: [every line has an owner](https://develop.sentry.dev/sdk/getting-started/principles/#every-line-has-an-owner).
 
+## AI Review Findings
+
+AI reviewers, such as Warden and Junior, leave findings as review threads. Before you resolve one,
+reply in the thread with whether the finding is real, a false positive, or partially correct, and a
+short reason. We re-read these replies to improve our review skills, so don't resolve an AI finding
+without one.
+
 # Overview
 
 - / -> monorepo root private package

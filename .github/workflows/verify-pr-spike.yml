@@ -21,7 +21,10 @@ run-name: "${{ inputs.pr != '' && inputs.fetch_run_id == '' && inputs.probe_metr
 # event id against a fixed pattern before any request, builds the run ids
 # itself from github.run_id, and refuses any event whose verify.run_id differs.
 # For each error event it keeps the exception, the kept tags and processing
-# errors, and the level, message, fingerprint, contexts and breadcrumbs. For each
+# errors, and the level, message, fingerprint, contexts and breadcrumbs. An error
+# event Sentry hasn't stored by the side's deadline, such as one the SDK dropped,
+# is listed under missing_events; a side fails only when none of its error events
+# arrived, or on any other result than not found. For each
 # transaction it keeps its name, its own span, every child span, its measurements
 # (each one's value and unit), the kept tags and processing errors.
 #
@@ -396,8 +399,9 @@ jobs:
           from the inputs in fetch-only mode, and checks them before any request. Reads each
           event from two endpoints: /json/ (the raw event, which drops null-valued tags) and
           the event detail endpoint (which keeps them). Writes a side's error events under
-          "events"; with `transactions`, its transactions under "transactions" and the ones
-          not available by the side's deadline under "missing_transactions". Prints only
+          "events" and the ones Sentry hadn't stored by the side's deadline under
+          "missing_events"; with `transactions`, its transactions under "transactions" and
+          the ones not available by the side's deadline under "missing_transactions". Prints only
           URLs, status codes and the files it writes: never the token, the request headers
           or a response body.
           """
@@ -426,6 +430,11 @@ jobs:
           REQUEST_TIMEOUT_SECONDS = 30
           # Error event ids accepted per side.
           MAX_EVENTS = 5
+          # One deadline for all /json/ requests for a side's error events. One that is
+          # still not found then is recorded as missing, such as an event the SDK dropped.
+          EVENT_DEADLINE_SECONDS = 180
+          # The last result of an error event that Sentry hasn't stored.
+          NOT_FOUND = "HTTP 404"
           # Transaction ids accepted per side; spike.py's MAX_TRANSACTIONS.
           MAX_TRANSACTIONS = 10
           # One deadline for all requests for a side's transactions. One not available
@@ -714,26 +723,15 @@ jobs:
               return add_tags_and_errors(summary, source, event_id, run_id, tags, raw, detail)
 
 
-          def read_event(event_id, run_id, token):
-              url = PROJECT_URL + JSON_ENDPOINT.replace("<id>", event_id)
-              _, raw = fetch(url, token)
-              url = PROJECT_URL + DETAIL_ENDPOINT.replace("<id>", event_id)
-              detail_status, detail = fetch(url, token, REFUSALS)
-              if detail is None:
-                  print(f"{url}: HTTP {detail_status}, falling back to {JSON_ENDPOINT}", flush=True)
-              return summarize(event_id, run_id, raw, detail_status, detail)
+          def poll_json(
+              ids: list[str], token: str, deadline: float
+          ) -> tuple[dict[str, object], dict[str, object]]:
+              """/json/ of each id that is available by the deadline, and each other id's last result.
 
-
-          def read_transactions(ids, run_id, token):
-              """A side's transactions, and the ones not available by its deadline.
-
-              Polls /json/ of the ids not read yet in rounds, under one deadline for the side.
-              The detail endpoint shares it, and /json/ stands in when it can't be read.
-              Fails only when none could be read.
+              Polls the ids not read yet in rounds, under the one deadline.
               """
-              deadline = time.monotonic() + TRANSACTION_DEADLINE_SECONDS
-              raws = {}
-              last = {event_id: None for event_id in ids}
+              raws: dict[str, object] = {}
+              last: dict[str, object] = {event_id: None for event_id in ids}
               attempt = 0
               while True:
                   attempt += 1
@@ -747,8 +745,50 @@ jobs:
                           print(f"{url}: {value} on attempt {attempt}", flush=True)
                           last[event_id] = value
                   if len(raws) == len(ids) or time.monotonic() + RETRY_SECONDS > deadline:
-                      break
+                      return raws, last
                   time.sleep(RETRY_SECONDS)
+
+
+          def read_events(
+              ids: list[str], run_id: str, token: str
+          ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+              """A side's error events, and the ones Sentry hadn't stored by its deadline.
+
+              Polls /json/ under one deadline for the side, then reads the detail endpoint
+              of each one that arrived. An id still not found
+              at the deadline is missing. Fails when ids were given and none arrived, and when
+              an id's last result at the deadline is anything but not found.
+              """
+              if not ids:
+                  return [], []
+              raws, last = poll_json(ids, token, time.monotonic() + EVENT_DEADLINE_SECONDS)
+              if not raws:
+                  raise RuntimeError(f"none of the {len(ids)} error events available in {EVENT_DEADLINE_SECONDS} s")
+              missing = [{"event_id": event_id, "last_result": last[event_id]} for event_id in ids if event_id not in raws]
+              for event in missing:
+                  if event["last_result"] != NOT_FOUND:
+                      raise RuntimeError(f"{event['event_id']}: not available, last result {event['last_result']}")
+              events = []
+              for event_id in ids:
+                  if event_id not in raws:
+                      continue
+                  url = PROJECT_URL + DETAIL_ENDPOINT.replace("<id>", event_id)
+                  detail_status, detail = fetch(url, token, REFUSALS)
+                  if detail is None:
+                      print(f"{url}: HTTP {detail_status}, falling back to {JSON_ENDPOINT}", flush=True)
+                  events.append(summarize(event_id, run_id, raws[event_id], detail_status, detail))
+              return events, missing
+
+
+          def read_transactions(ids, run_id, token):
+              """A side's transactions, and the ones not available by its deadline.
+
+              Polls /json/ of the ids not read yet in rounds, under one deadline for the side.
+              The detail endpoint shares it, and /json/ stands in when it can't be read.
+              Fails only when none could be read.
+              """
+              deadline = time.monotonic() + TRANSACTION_DEADLINE_SECONDS
+              raws, last = poll_json(ids, token, deadline)
               if not raws:
                   raise RuntimeError(f"none of the {len(ids)} transactions available in {TRANSACTION_DEADLINE_SECONDS} s")
               transactions = []
@@ -878,14 +918,14 @@ jobs:
               failures = []
               for side, (run_id, ids, transaction_ids) in checked.items():
                   try:
-                      events = [read_event(event_id, run_id, token) for event_id in ids]
+                      events, missing_events = read_events(ids, run_id, token)
                       if with_transactions:
                           transactions, missing = read_transactions(transaction_ids, run_id, token)
                   except (RuntimeError, ValueError, AttributeError, TypeError) as error:
                       # None of these messages carries a response body.
                       failures.append(f"{side}: {type(error).__name__}: {error}")
                       continue
-                  result = {"run_id": run_id, "events": events}
+                  result = {"run_id": run_id, "events": events, "missing_events": missing_events}
                   # Only with `transactions`, so an error run's file stays as it was.
                   if with_transactions:
                       result["transactions"] = transactions
