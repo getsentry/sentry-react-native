@@ -14,7 +14,7 @@
 
 ### Dependencies
 
-- Bump JavaScript SDK from v10.78.1 to v10.78.2 ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
+- Bump JavaScript SDK from v10.78.1 to v10.78.2 ([#7247](https://github.com/getsentry/sentry-react-native/pull/7247))
   - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#10782)
   - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.1...10.78.2)
 
