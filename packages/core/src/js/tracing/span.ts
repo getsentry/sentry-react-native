@@ -17,6 +17,8 @@ import {
 } from '@sentry/core';
 import { AppState, Platform } from 'react-native';
 
+import type { ReactNativeClient } from '../client';
+
 import { isRootSpan } from '../utils/span';
 import { NATIVE } from '../wrapper';
 import { adjustTransactionDuration, cancelInBackground } from './onSpanEndUtils';
@@ -132,7 +134,12 @@ export const startIdleSpan = (
 
   getCurrentScope().setPropagationContext({ traceId: generateTraceId(), sampleRand: Math.random() });
 
-  const span = coreStartIdleSpan(startSpanOption, { finalTimeout, idleTimeout });
+  const span = coreStartIdleSpan(startSpanOption, {
+    finalTimeout,
+    idleTimeout,
+    // Children added before the end move the trimmed end of the idle span.
+    beforeSpanEnd: idleSpan => (client as ReactNativeClient).emit('beforeIdleSpanEnd', idleSpan),
+  });
   syncPropagationContextToNative(span);
   cancelInBackground(client, span);
   return span;

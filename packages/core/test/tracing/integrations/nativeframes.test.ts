@@ -1,6 +1,13 @@
 import type { Event, Measurements } from '@sentry/core';
 
-import { getCurrentScope, getGlobalScope, getIsolationScope, setCurrentClient, startSpan } from '@sentry/core';
+import {
+  getCurrentScope,
+  getGlobalScope,
+  getIsolationScope,
+  setCurrentClient,
+  startInactiveSpan,
+  startSpan,
+} from '@sentry/core';
 
 import { nativeFramesIntegration } from '../../../src/js';
 import { NATIVE } from '../../../src/js/wrapper';
@@ -395,6 +402,58 @@ describe('NativeFramesInstrumentation', () => {
             value: 3, // 8 - 5
             unit: 'none',
           },
+        }),
+      }),
+    );
+  });
+
+  it('keeps the last child span end frames when a Performance API span is added at the end', async () => {
+    let childEndTimestamp: number | undefined;
+    asyncProcessorBeforeNativeFrames = async (event: Event) => {
+      if (event.timestamp && childEndTimestamp) {
+        event.timestamp = childEndTimestamp; // Trim to child span end time (simulates idle trimEnd)
+      }
+      return event;
+    };
+
+    const rootStartFrames = { totalFrames: 100, slowFrames: 10, frozenFrames: 5 };
+    const childStartFrames = { totalFrames: 110, slowFrames: 11, frozenFrames: 6 };
+    const childEndFrames = { totalFrames: 160, slowFrames: 16, frozenFrames: 8 };
+    const rootEndFrames = { totalFrames: 200, slowFrames: 20, frozenFrames: 10 };
+
+    mockFunction(NATIVE.fetchNativeFrames)
+      .mockResolvedValue(rootEndFrames)
+      .mockResolvedValueOnce(rootStartFrames) // root span start
+      .mockResolvedValueOnce(childStartFrames) // child span start
+      .mockResolvedValueOnce(childEndFrames); // child span end (fallback + span attributes)
+
+    await startSpan({ name: 'idle-transaction' }, async () => {
+      startSpan({ name: 'child-activity' }, () => {
+        childEndTimestamp = Date.now() / 1000;
+      });
+      await Promise.resolve(); // Flush frame captures
+      await Promise.resolve();
+      await Promise.resolve();
+
+      global.Date.now = jest.fn(() => mockDate.getTime() + 1000);
+      // At the end of an idle span, the SDK adds a mark from before the child end.
+      startInactiveSpan({
+        name: 'library mark',
+        op: 'mark',
+        startTime: childEndTimestamp! - 0.1,
+        attributes: { 'sentry.origin': 'auto.ui.performance_api' },
+      }).end(childEndTimestamp! - 0.1);
+    });
+
+    await jest.runOnlyPendingTimersAsync();
+    await client.flush();
+
+    expect(client.event!).toEqual(
+      expect.objectContaining<Partial<Event>>({
+        measurements: expect.objectContaining<Measurements>({
+          frames_total: { value: 60, unit: 'none' },
+          frames_slow: { value: 6, unit: 'none' },
+          frames_frozen: { value: 3, unit: 'none' },
         }),
       }),
     );
