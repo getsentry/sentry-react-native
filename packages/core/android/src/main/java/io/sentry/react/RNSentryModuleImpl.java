@@ -50,6 +50,7 @@ import io.sentry.SentryExecutorService;
 import io.sentry.SentryLevel;
 import io.sentry.SentryOptions;
 import io.sentry.Session;
+import io.sentry.UncaughtExceptionHandlerIntegration;
 import io.sentry.android.core.AndroidProfiler;
 import io.sentry.android.core.AppState;
 import io.sentry.android.core.BuildInfoProvider;
@@ -73,6 +74,7 @@ import io.sentry.protocol.ViewHierarchy;
 import io.sentry.transport.NoOpEnvelopeCache;
 import io.sentry.util.DebugMetaPropertiesApplier;
 import io.sentry.util.FileUtils;
+import io.sentry.util.HintUtils;
 import io.sentry.util.JsonSerializationUtils;
 import io.sentry.util.LoadClass;
 import io.sentry.util.MapObjectReader;
@@ -799,16 +801,23 @@ public class RNSentryModuleImpl {
     }
 
     final @NotNull SentryEnvelope repackaged = new SentryEnvelope(envelope.getHeader(), items);
-    if (!cache.storeEnvelope(repackaged, new Hint())) {
+    final @NotNull Hint hint =
+        HintUtils.createWithTypeCheckHint(
+            new UncaughtExceptionHandlerIntegration.UncaughtExceptionHint(
+                sentryOptions.getFlushTimeoutMillis(), sentryOptions.getLogger()));
+    if (!cache.storeEnvelope(repackaged, hint)) {
       logger.log(SentryLevel.ERROR, "Failed to store the hard crash envelope, queueing it.");
-      scopes.captureEnvelope(repackaged);
+      scopes.captureEnvelope(repackaged, hint);
       return true;
     }
 
-    // The crashed session is now on disk, so the persisted current-session file can go. If the
-    // store failed, the file stays so the next launch still reports the session as abnormal.
-    if (session != null && !EnvelopeCache.getCurrentSessionFile(cacheDirPath).delete()) {
-      logger.log(SentryLevel.WARNING, "Failed to delete the current session file.");
+    // EnvelopeCache deletes session.json when storing with a SessionEnd hint (such as
+    // UncaughtExceptionHint), so only delete if it still exists (e.g. a custom IEnvelopeCache).
+    if (session != null) {
+      final File currentSessionFile = EnvelopeCache.getCurrentSessionFile(cacheDirPath);
+      if (currentSessionFile.exists() && !currentSessionFile.delete()) {
+        logger.log(SentryLevel.WARNING, "Failed to delete the current session file.");
+      }
     }
     return true;
   }
