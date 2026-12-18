@@ -39,6 +39,7 @@
 
 ### Fixes
 
+- Fix `pod install` failing on React Native 0.89.1 with "The Swift pod `RNSentry` depends upon `React-FabricImage`, which does not define modules" when React Native builds from source without `use_frameworks!` ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
 - Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7222](https://github.com/getsentry/sentry-react-native/pull/7222))
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
 - On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
