@@ -6,6 +6,7 @@ import type * as React from 'react';
 import { Platform } from 'react-native';
 
 import type { TouchEventBoundaryProps } from './touchevents';
+import type { SentryWebViewOptions } from './tracing/webview';
 
 import { isExpoGo } from './utils/environment';
 
@@ -750,6 +751,25 @@ export interface BaseReactNativeOptions {
    * @default false
    */
   propagateTraceparent?: boolean;
+
+  /**
+   * Connects every `react-native-webview` `<WebView>` to the app's trace without calling
+   * `sentryWebViewProps` on each one.
+   *
+   * Pages whose host is in `allowedHosts` get the trace that's active when the `<WebView>`
+   * mounts, so a `@sentry/browser` running in the page continues the app's trace. Hosts are
+   * matched like the ones passed to `sentryWebViewProps`. List only hosts whose content you
+   * control: every `<WebView>` in the app is covered, including the ones in your dependencies.
+   *
+   * Requires Sentry's Metro config (`withSentryConfig` or `getSentryExpoConfig`), which resolves
+   * `react-native-webview` to a version of its `WebView` that applies this option. It works the
+   * same on Android and iOS, with no native setup. Restart Metro after upgrading the SDK.
+   *
+   * A `<WebView>` that uses `sentryWebViewProps` keeps the hosts passed to it.
+   *
+   * @default undefined (no WebView receives the trace)
+   */
+  webViewTracing?: SentryWebViewOptions;
 
   /**
    * Controls which log origin is captured when `enableLogs` is set to true.

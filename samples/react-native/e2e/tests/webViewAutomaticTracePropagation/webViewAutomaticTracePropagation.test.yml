@@ -1,0 +1,29 @@
+appId: io.sentry.reactnative.sample
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+    arguments:
+      isE2ETest: true
+
+- tapOn:
+    id: 'playground-tab-icon'
+
+- extendedWaitUntil:
+    visible:
+      id: 'webview-automatic-example-button'
+    timeout: 30000
+
+- tapOn:
+    id: 'webview-automatic-example-button'
+
+# The screen doesn't use `sentryWebViewProps`: the Sentry Metro config resolves
+# `react-native-webview` to a WebView that applies the `webViewTracing` option. The page
+# reads the injected `sentry-trace` meta tag back, and React Native compares it with the
+# trace that was active when the screen mounted. If nothing is injected, the status stays
+# "not connected" and this assertion times out.
+- extendedWaitUntil:
+    visible:
+      id: 'webview-automatic-trace-status'
+      text: 'WebView trace connected automatically.*'
+    timeout: 30000

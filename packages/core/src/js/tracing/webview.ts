@@ -114,8 +114,13 @@ export function sentryWebViewProps(options: SentryWebViewOptions): {
 /**
  * Builds the script run inside the WebView before content loads. Returns an empty
  * string when there is no active trace to propagate.
+ *
+ * Also used by the automatic WebView wrapper (`webviewAutomatic.ts`), which applies it
+ * for the `webViewTracing` option.
+ *
+ * @internal
  */
-function createSentryWebViewInjection({ allowedHosts }: SentryWebViewOptions): string {
+export function createSentryWebViewInjection({ allowedHosts }: SentryWebViewOptions): string {
   // `allowedHosts` is required, but validate at runtime so a misuse (or an empty
   // list) degrades to a no-op with a warning instead of throwing during render.
   // Entries are normalized to bare lowercase hostnames so they match the page's
