@@ -77,8 +77,8 @@ let reactNativeHeaderProducts: [Target.Dependency] = [
 // `scripts/update-cocoa.sh` keeps the version and the checksum in step with
 // `sentry_cocoa_version` in RNSentry.podspec. The checksum is the SHA256 of the
 // archive, which is what both `pod install` and SwiftPM verify.
-let sentryCocoaVersion = "9.37.0"
-let sentryCocoaChecksum = "93ce95ade665fa27cc05c9b3e644cc4c9c599b39aaa49dae5b9b79041db30126"
+let sentryCocoaVersion = "9.37.1"
+let sentryCocoaChecksum = "22174ed89b687008810ccdd19a9c717eb960eefe5a1796deea90dcae08d448d8"
 
 let sentryCocoa: Target.Dependency = "Sentry"
 
