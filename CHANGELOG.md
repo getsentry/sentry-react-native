@@ -39,6 +39,7 @@
 
 ### Fixes
 
+- Count the stalls before the first navigation in the `stall_count`, `stall_total_time` and `stall_longest_time` measurements of the app start transaction ([#7246](https://github.com/getsentry/sentry-react-native/pull/7246))
 - Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7222](https://github.com/getsentry/sentry-react-native/pull/7222))
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
 - On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
