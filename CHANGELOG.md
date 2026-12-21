@@ -8,6 +8,38 @@
 
 ## Unreleased
 
+### Fixes
+
+- Mark Android JS hard crashes in release builds as crashes in the offline cache, so `crashedLastRun()` returns `true` on the next launch and startup crashes are sent first ([#7252](https://github.com/getsentry/sentry-react-native/pull/7252))
+
+### Dependencies
+
+- Bump CLI from v4.8.0 to v4.9.0 ([#7253](https://github.com/getsentry/sentry-react-native/pull/7253))
+  - [changelog](https://github.com/getsentry/toolkit/blob/main/CHANGELOG.md#490)
+  - [diff](https://github.com/getsentry/toolkit/compare/cli@4.8.0...cli@4.9.0)
+
+## 8.40.2
+
+### Dependencies
+
+- Bump Cocoa SDK from v9.37.0 to v9.37.1 ([#7248](https://github.com/getsentry/sentry-react-native/pull/7248))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9371)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.37.0...9.37.1)
+
+## 8.40.1
+
+### Fixes
+
+- Fix `dedupeIntegration` sending repeated identical errors when a later integration or `beforeSend` changes the previous event in place, for example its stack frames ([#27358](https://github.com/getsentry/sentry-javascript/pull/27358))
+
+### Dependencies
+
+- Bump JavaScript SDK from v10.78.1 to v10.78.2 ([#7247](https://github.com/getsentry/sentry-react-native/pull/7247))
+  - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#10782)
+  - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.1...10.78.2)
+
+## 8.40.0
+
 ### Features
 
 - Add the `webViewTracing` option to connect every `react-native-webview` `<WebView>` on the allowed hosts to the app's trace without `sentryWebViewProps` ([#7239](https://github.com/getsentry/sentry-react-native/pull/7239))
@@ -42,15 +74,18 @@
 - On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
 - Keep the options set in the `RNSentrySDK.init(context, configuration)` (Android) and `RNSentrySDK.start(configureOptions:)` (iOS) callbacks when `Sentry.init` in JS restarts the native SDK ([#7235](https://github.com/getsentry/sentry-react-native/pull/7235))
   - The callback now runs again on each restart from JS, after the JS options. A native `beforeSend` or a disabled integration no longer ends when JS starts, and a value the callback sets replaces the same JS option in the native SDK.
+- Apply `ignoreErrors` to native events, including crashes, again on Android, and to native messages on iOS ([#7236](https://github.com/getsentry/sentry-react-native/pull/7236))
+  - A dropped native crash does not count as a crash in release health.
+- On React Native < 0.79 with Hermes, `pod install` no longer needs `use_modular_headers!` in your `Podfile` ([#7241](https://github.com/getsentry/sentry-react-native/pull/7241))
 
 ### Dependencies
 
 - Bump JavaScript SDK from v10.78.0 to v10.78.1 ([#7231](https://github.com/getsentry/sentry-react-native/pull/7231))
   - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#10781)
   - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.0...10.78.1)
-- Bump Android SDK from v8.67.0 to v8.68.0 ([#7207](https://github.com/getsentry/sentry-react-native/pull/7207))
-  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8680)
-  - [diff](https://github.com/getsentry/sentry-java/compare/8.67.0...8.68.0)
+- Bump Android SDK from v8.67.0 to v8.69.0 ([#7207](https://github.com/getsentry/sentry-react-native/pull/7207), [#7244](https://github.com/getsentry/sentry-react-native/pull/7244))
+  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8690)
+  - [diff](https://github.com/getsentry/sentry-java/compare/8.67.0...8.69.0)
 
 ## 8.39.0
 

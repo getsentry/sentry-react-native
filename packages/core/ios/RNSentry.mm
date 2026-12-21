@@ -165,7 +165,9 @@ static bool hasFetchedAppStart;
                     return nil;
                 }
             }
-            if ([self shouldIgnoreError:event.message.message]) {
+            // A native `captureMessage` sets only `formatted`.
+            if ([self shouldIgnoreError:event.message.message] ||
+                [self shouldIgnoreError:event.message.formatted]) {
                 return nil;
             }
         }

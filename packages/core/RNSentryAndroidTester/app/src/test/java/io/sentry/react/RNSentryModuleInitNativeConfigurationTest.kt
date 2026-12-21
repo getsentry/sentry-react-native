@@ -2,6 +2,7 @@ package io.sentry.react
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.Promise
 import io.sentry.Hint
@@ -11,8 +12,11 @@ import io.sentry.SentryEvent
 import io.sentry.SentryLevel
 import io.sentry.android.core.SentryAndroid
 import io.sentry.android.core.SentryAndroidOptions
+import io.sentry.protocol.SentryException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mockStatic
@@ -100,6 +104,36 @@ class RNSentryModuleInitNativeConfigurationTest {
         options.logger.log(SentryLevel.ERROR, "test")
         verifyNoInteractions(nativeLogger)
     }
+
+    @Test
+    fun `initNativeSdk drops native events matching ignoreErrors even when the configuration sets a beforeSend`() {
+        var nativeBeforeSendCalls = 0
+        val configuration =
+            OptionsConfiguration<SentryAndroidOptions> { options ->
+                options.setBeforeSend { event, _ ->
+                    nativeBeforeSendCalls++
+                    event
+                }
+            }
+        val rnOptions = JavaOnlyMap.of("dsn", DSN, "ignoreErrorsStr", JavaOnlyArray.of("DropThisError"))
+
+        val options = startFromNativeThenFromJs(configuration, rnOptions)
+
+        assertNull(options.beforeSend!!.execute(exceptionEvent("DropThisError: native"), Hint()))
+        assertNotNull(options.beforeSend!!.execute(exceptionEvent("Keep this native exception"), Hint()))
+        assertEquals(1, nativeBeforeSendCalls)
+    }
+
+    private fun exceptionEvent(value: String): SentryEvent =
+        SentryEvent().apply {
+            exceptions =
+                listOf(
+                    SentryException().apply {
+                        type = "RuntimeException"
+                        this.value = value
+                    },
+                )
+        }
 
     /**
      * Starts with [RNSentrySDK] as the app does at launch, then with `initNativeSdk` as `Sentry.init`
