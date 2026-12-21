@@ -1,0 +1,7 @@
+# Scenario for the #7246 verification: a cold app launch; the evidence is the stall
+# measurements of the first-screen ui.load transaction against its ui.long-task spans,
+# including the long tasks before the JS root span started (bundle load).
+appId: io.sentry.reactnative.sample
+---
+- runFlow: steps/launch.yml
+- takeScreenshot: app-launch
