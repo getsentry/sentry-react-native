@@ -227,6 +227,22 @@ describe('Performance API spans', () => {
     expect(performanceApiSpans(current)).toEqual([expect.objectContaining({ description: 'current screen mark' })]);
   });
 
+  it('does not add an entry that ends after the idle window to the idle transaction', async () => {
+    setup({ idleTimeoutMs: 1_000 });
+    const transaction = startIdleSpan(
+      { name: 'Screen', forceTransaction: true, startTime: at(1_000) },
+      { idleTimeout: 1_000, finalTimeout: 30_000 },
+    );
+    startInactiveSpan({ name: 'child', parentSpan: transaction, startTime: at(1_100) }).end(at(1_500));
+    observer().emit(measure('crosses the end', 1_400, 1_500));
+
+    transaction.end(at(5_000));
+    const event = await sentTransaction();
+
+    expect(event?.timestamp).toBeCloseTo(at(1_500), 6);
+    expect(performanceApiSpans(event)).toEqual([]);
+  });
+
   it('does not keep a touch transaction that has only Performance API spans', async () => {
     setup();
     const transaction = startIdleSpan(

@@ -459,6 +459,60 @@ describe('NativeFramesInstrumentation', () => {
     );
   });
 
+  it('uses the last child span end frames when a Performance API span in the idle time moves the end', async () => {
+    let markEndTimestamp: number | undefined;
+    asyncProcessorBeforeNativeFrames = async (event: Event) => {
+      if (event.timestamp && markEndTimestamp) {
+        event.timestamp = markEndTimestamp; // The idle span is trimmed to the mark
+      }
+      return event;
+    };
+
+    const rootStartFrames = { totalFrames: 100, slowFrames: 10, frozenFrames: 5 };
+    const childStartFrames = { totalFrames: 110, slowFrames: 11, frozenFrames: 6 };
+    const childEndFrames = { totalFrames: 160, slowFrames: 16, frozenFrames: 8 };
+    const rootEndFrames = { totalFrames: 200, slowFrames: 20, frozenFrames: 10 };
+
+    mockFunction(NATIVE.fetchNativeFrames)
+      .mockResolvedValue(rootEndFrames)
+      .mockResolvedValueOnce(rootStartFrames) // root span start
+      .mockResolvedValueOnce(childStartFrames) // child span start
+      .mockResolvedValueOnce(childEndFrames); // child span end (fallback + span attributes)
+
+    await startSpan({ name: 'idle-transaction' }, async () => {
+      let childEndTimestamp = 0;
+      startSpan({ name: 'child-activity' }, () => {
+        childEndTimestamp = Date.now() / 1000;
+      });
+      await Promise.resolve(); // Flush frame captures
+      await Promise.resolve();
+      await Promise.resolve();
+
+      global.Date.now = jest.fn(() => mockDate.getTime() + 2000);
+      // At the end of an idle span, the SDK adds a mark from its idle time, after the last child.
+      markEndTimestamp = childEndTimestamp + 0.5;
+      startInactiveSpan({
+        name: 'library mark',
+        op: 'mark',
+        startTime: markEndTimestamp,
+        attributes: { 'sentry.origin': 'auto.ui.performance_api' },
+      }).end(markEndTimestamp);
+    });
+
+    await jest.runOnlyPendingTimersAsync();
+    await client.flush();
+
+    expect(client.event!).toEqual(
+      expect.objectContaining<Partial<Event>>({
+        measurements: expect.objectContaining<Measurements>({
+          frames_total: { value: 60, unit: 'none' },
+          frames_slow: { value: 6, unit: 'none' },
+          frames_frozen: { value: 3, unit: 'none' },
+        }),
+      }),
+    );
+  });
+
   it('attaches frame data to multiple child spans', async () => {
     const rootStartFrames = { totalFrames: 100, slowFrames: 10, frozenFrames: 5 };
     const child1StartFrames = { totalFrames: 100, slowFrames: 10, frozenFrames: 5 };

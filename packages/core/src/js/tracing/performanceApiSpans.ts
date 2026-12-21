@@ -22,6 +22,8 @@ const LOG_PREFIX = 'ReactNativeTracing';
 const ENTRY_TYPES = ['mark', 'measure'];
 /** Caps the memory of the entries kept for transactions that have not ended yet. */
 const MAX_BUFFERED_ENTRIES = 1000;
+/** Caps the memory of the idle spans that got their entries before they ended. A dropped transaction stays here. */
+const MAX_HANDLED_IDLE_SPANS = 50;
 
 const devToolsMeasureListeners = new Set<(name: string) => void>();
 
@@ -32,8 +34,6 @@ interface UserTimingEntry {
   startTimestamp: number;
   /** In seconds, on the SDK clock. */
   endTimestamp: number;
-  /** The span ids of the idle transactions that already have this entry as a child span. */
-  addedTo?: string[];
 }
 
 /**
@@ -68,6 +68,7 @@ export function observePerformanceApiSpans(
 
   const entries: UserTimingEntry[] = [];
   const devToolsMeasures = new Map<string, number>();
+  const handledIdleSpanIds = new Set<string>();
 
   const readPending = observePerformanceEntries(client, LOG_PREFIX, ENTRY_TYPES, observed => {
     for (const { name, entryType, startTimestamp, durationMs } of observed) {
@@ -107,7 +108,10 @@ export function observePerformanceApiSpans(
       return;
     }
     readPending();
-    const spanId = idleSpan.spanContext().spanId;
+    handledIdleSpanIds.add(idleSpan.spanContext().spanId);
+    if (handledIdleSpanIds.size > MAX_HANDLED_IDLE_SPANS) {
+      handledIdleSpanIds.delete(handledIdleSpanIds.values().next().value as string);
+    }
     const idleSpanStart = spanToJSON(idleSpan).start_timestamp;
     // Each span end restarts the idle timeout of every open idle span, so an earlier screen can still be open.
     // Only the entries up to the idle timeout after its own last child belong to this span.
@@ -121,7 +125,6 @@ export function observePerformanceApiSpans(
           startTime: entry.startTimestamp,
           attributes: { [SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API },
         }).end(entry.endTimestamp);
-        entry.addedTo = [...(entry.addedTo ?? []), spanId];
       }
     }
   });
@@ -134,9 +137,13 @@ export function observePerformanceApiSpans(
     if (transactionStart === undefined || transactionEnd === undefined || !trace) {
       return;
     }
+    // An idle transaction got its entries before it ended, and the entries it skipped belong to another span.
+    if (handledIdleSpanIds.delete(trace.span_id)) {
+      return;
+    }
 
-    for (const { name, op, startTimestamp, endTimestamp, addedTo } of entries) {
-      if (startTimestamp <= transactionEnd && endTimestamp >= transactionStart && !addedTo?.includes(trace.span_id)) {
+    for (const { name, op, startTimestamp, endTimestamp } of entries) {
+      if (startTimestamp <= transactionEnd && endTimestamp >= transactionStart) {
         event.spans = event.spans ?? [];
         event.spans.push(
           createSpanJSON({

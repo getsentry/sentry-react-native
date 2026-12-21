@@ -7,6 +7,7 @@ import type { NativeFramesResponse } from '../../NativeRNSentry';
 import { AsyncExpiringMap } from '../../utils/AsyncExpiringMap';
 import { isRootSpan } from '../../utils/span';
 import { NATIVE } from '../../wrapper';
+import { SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API } from '../origin';
 import { isPerformanceApiSpan } from '../performanceApiSpans';
 
 /**
@@ -249,6 +250,11 @@ export const nativeFramesIntegration = (): Integration => {
       // This handles idle transactions where event.timestamp is trimmed to the last child span's end time.
       debug.log(`[${INTEGRATION_NAME}] Using native frames from last child span end (spanId, ${spanId}).`);
       finalEndFrames = lastChildFrames.nativeFrames;
+    } else if (lastChildFrames && endsWithPerformanceApiSpan(event)) {
+      // A mark in the idle time moves the trimmed end to a time with no frame snapshot. The frames up to the last
+      // other child are closer to the transaction than the frames at the idle end.
+      debug.log(`[${INTEGRATION_NAME}] Using native frames from last child span end before a Performance API span.`);
+      finalEndFrames = lastChildFrames.nativeFrames;
     } else {
       debug.warn(
         `[${INTEGRATION_NAME}] Frames were collected within larger than margin of error delay for spanId (${spanId}). Dropping the inaccurate values.`,
@@ -374,6 +380,16 @@ function fetchNativeFramesDelay(startTimestampSeconds: number, endTimestampSecon
   return withNativeBridgeTimeout(
     NATIVE.fetchNativeFramesDelay(startTimestampSeconds, endTimestampSeconds),
     'Fetching native frames delay took too long.',
+  );
+}
+
+function endsWithPerformanceApiSpan(event: Event): boolean {
+  return !!event.spans?.some(
+    span =>
+      span.origin === SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API &&
+      span.timestamp !== undefined &&
+      event.timestamp !== undefined &&
+      isClose(span.timestamp, event.timestamp),
   );
 }
 
