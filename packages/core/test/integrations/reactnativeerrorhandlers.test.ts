@@ -305,6 +305,80 @@ describe('ReactNativeErrorHandlers', () => {
       });
     });
 
+    describe('reporting the fatal to React Native', () => {
+      let defaultHandler: jest.Mock;
+
+      beforeEach(() => {
+        defaultHandler = jest.fn();
+        (RN_GLOBAL_OBJ.ErrorUtils!.getGlobalHandler as jest.Mock).mockReturnValue(defaultHandler);
+        set__DEV__(false);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+        set__DEV__(true);
+      });
+
+      test('reports the fatal after shutdownTimeout milliseconds when the flush does not settle', async () => {
+        jest.useFakeTimers();
+        client.getOptions().shutdownTimeout = 2000;
+        jest.spyOn(client, 'flush').mockReturnValue(new Promise<boolean>(() => {}));
+        const integration = reactNativeErrorHandlersIntegration();
+        integration.setupOnce!();
+        const error = new Error('Boom');
+
+        await errorHandlerCallback!(error, true);
+        await jest.advanceTimersByTimeAsync(1999);
+        expect(defaultHandler).not.toHaveBeenCalled();
+
+        await jest.advanceTimersByTimeAsync(1);
+        expect(defaultHandler.mock.calls).toEqual([[error, true]]);
+      });
+
+      test('reports the fatal once when the flush settles after the timeout', async () => {
+        jest.useFakeTimers();
+        client.getOptions().shutdownTimeout = 100;
+        let settleFlush: (value: boolean) => void = () => {};
+        jest.spyOn(client, 'flush').mockReturnValue(new Promise<boolean>(resolve => (settleFlush = resolve)));
+        const integration = reactNativeErrorHandlersIntegration();
+        integration.setupOnce!();
+
+        await errorHandlerCallback!(new Error('Boom'), true);
+        await jest.advanceTimersByTimeAsync(100);
+        settleFlush(true);
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(defaultHandler).toHaveBeenCalledTimes(1);
+      });
+
+      test('reports the fatal when the capture fails', async () => {
+        jest.spyOn(client, 'eventFromException').mockRejectedValueOnce(new Error('Capture failed'));
+        const integration = reactNativeErrorHandlersIntegration();
+        integration.setupOnce!();
+        const error = new Error('Boom');
+
+        await errorHandlerCallback!(error, true);
+        await flushPromises(client);
+
+        expect(defaultHandler.mock.calls).toEqual([[error, true]]);
+      });
+
+      test('captures a later fatal after the capture of the first one failed', async () => {
+        jest.spyOn(client, 'eventFromException').mockRejectedValueOnce(new Error('Capture failed'));
+        const hasSubscribersSpy = jest.spyOn(globalErrorBus, 'hasInterestedSubscribers').mockReturnValue(true);
+        const integration = reactNativeErrorHandlersIntegration();
+        integration.setupOnce!();
+
+        await errorHandlerCallback!(new Error('First fatal'), true);
+        await flushPromises(client);
+        await errorHandlerCallback!(new Error('Second fatal'), true);
+        await flushPromises(client);
+        hasSubscribersSpy.mockRestore();
+
+        expect(client.event?.exception?.values?.[0]?.value).toBe('Second fatal');
+      });
+    });
+
     describe('ExceptionsManager.handleException', () => {
       let handleException: jest.Mock;
 
