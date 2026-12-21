@@ -60,8 +60,8 @@ SENTRY_COCOA_XCFRAMEWORK_CHECKSUMS = {
   # `Sentry` module. `Sentry-Dynamic.xcframework` would ship the same
   # `Sentry.framework` inside but under a mismatched enclosing name, so
   # CocoaPods generates `-framework Sentry-Dynamic` and fails at link.
-  '9.37.0' => {
-    'Sentry' => '93ce95ade665fa27cc05c9b3e644cc4c9c599b39aaa49dae5b9b79041db30126',
+  '9.37.1' => {
+    'Sentry' => '22174ed89b687008810ccdd19a9c717eb960eefe5a1796deea90dcae08d448d8',
   },
 }.freeze
 

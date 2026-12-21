@@ -50,6 +50,7 @@ import io.sentry.SentryExecutorService;
 import io.sentry.SentryLevel;
 import io.sentry.SentryOptions;
 import io.sentry.Session;
+import io.sentry.UncaughtExceptionHandlerIntegration;
 import io.sentry.android.core.AndroidProfiler;
 import io.sentry.android.core.AppState;
 import io.sentry.android.core.BuildInfoProvider;
@@ -73,6 +74,7 @@ import io.sentry.protocol.ViewHierarchy;
 import io.sentry.transport.NoOpEnvelopeCache;
 import io.sentry.util.DebugMetaPropertiesApplier;
 import io.sentry.util.FileUtils;
+import io.sentry.util.HintUtils;
 import io.sentry.util.JsonSerializationUtils;
 import io.sentry.util.LoadClass;
 import io.sentry.util.MapObjectReader;
@@ -99,7 +101,6 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
@@ -800,16 +801,23 @@ public class RNSentryModuleImpl {
     }
 
     final @NotNull SentryEnvelope repackaged = new SentryEnvelope(envelope.getHeader(), items);
-    if (!cache.storeEnvelope(repackaged, new Hint())) {
+    final @NotNull Hint hint =
+        HintUtils.createWithTypeCheckHint(
+            new UncaughtExceptionHandlerIntegration.UncaughtExceptionHint(
+                sentryOptions.getFlushTimeoutMillis(), sentryOptions.getLogger()));
+    if (!cache.storeEnvelope(repackaged, hint)) {
       logger.log(SentryLevel.ERROR, "Failed to store the hard crash envelope, queueing it.");
-      scopes.captureEnvelope(repackaged);
+      scopes.captureEnvelope(repackaged, hint);
       return true;
     }
 
-    // The crashed session is now on disk, so the persisted current-session file can go. If the
-    // store failed, the file stays so the next launch still reports the session as abnormal.
-    if (session != null && !EnvelopeCache.getCurrentSessionFile(cacheDirPath).delete()) {
-      logger.log(SentryLevel.WARNING, "Failed to delete the current session file.");
+    // EnvelopeCache deletes session.json when storing with a SessionEnd hint (such as
+    // UncaughtExceptionHint), so only delete if it still exists (e.g. a custom IEnvelopeCache).
+    if (session != null) {
+      final File currentSessionFile = EnvelopeCache.getCurrentSessionFile(cacheDirPath);
+      if (currentSessionFile.exists() && !currentSessionFile.delete()) {
+        logger.log(SentryLevel.WARNING, "Failed to delete the current session file.");
+      }
     }
     return true;
   }
@@ -1753,38 +1761,5 @@ public class RNSentryModuleImpl {
       return null;
     }
     return uri.getScheme() + "://" + uri.getHost();
-  }
-
-  @TestOnly
-  protected void trySetIgnoreErrors(SentryAndroidOptions options, ReadableMap rnOptions) {
-    ReadableArray regErrors = null;
-    ReadableArray strErrors = null;
-    if (rnOptions.hasKey("ignoreErrorsRegex")) {
-      regErrors = rnOptions.getArray("ignoreErrorsRegex");
-    }
-    if (rnOptions.hasKey("ignoreErrorsStr")) {
-      strErrors = rnOptions.getArray("ignoreErrorsStr");
-    }
-    if (regErrors == null && strErrors == null) {
-      return;
-    }
-
-    int regSize = regErrors != null ? regErrors.size() : 0;
-    int strSize = strErrors != null ? strErrors.size() : 0;
-    List<String> list = new ArrayList<>(regSize + strSize);
-    if (regErrors != null) {
-      for (int i = 0; i < regErrors.size(); i++) {
-        list.add(regErrors.getString(i));
-      }
-    }
-    if (strErrors != null) {
-      // Use the same behaviour of JavaScript instead of Android when dealing with
-      // strings.
-      for (int i = 0; i < strErrors.size(); i++) {
-        String pattern = ".*" + Pattern.quote(strErrors.getString(i)) + ".*";
-        list.add(pattern);
-      }
-    }
-    options.setIgnoredErrors(list);
   }
 }

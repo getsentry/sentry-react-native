@@ -23,9 +23,8 @@ describe('RewriteFrames', () => {
     const error = new Error(options.message);
     error.stack = options.stack;
     const event = await eventFromException(defaultStackParser, error, HINT, ATTACH_STACKTRACE);
-    createReactNativeRewriteFrames().processEvent?.(event, {} as EventHint, {} as Client);
-    const exception = event.exception?.values?.[0];
-    return exception;
+    const processedEvent = await createReactNativeRewriteFrames().processEvent?.(event, {} as EventHint, {} as Client);
+    return processedEvent?.exception?.values?.[0];
   };
 
   const processEvent = (event: Event): Event | undefined | null | PromiseLike<Event | null> => {

@@ -970,6 +970,32 @@ XCTAssertEqual(actualOptions.tracesSampler, nil, @"Traces sampler should not be 
     XCTAssertNil(result, @"Event with matching event.message.formatted should be dropped");
 }
 
+- (void)testStartIgnoreErrorsDropsMatchingFormattedOnlyMessage
+{
+    RNSentry *rnSentry = [[RNSentry alloc] init];
+    NSError *error = nil;
+    NSMutableDictionary *mockedOptions = [@{
+        @"dsn" : @"https://abc@def.ingest.sentry.io/1234567",
+        @"ignoreErrorsStr" : @[ @"DropThisError" ]
+    } mutableCopy];
+    mockedOptions = [rnSentry prepareOptions:mockedOptions];
+    SentryOptions *options = [RNSentryStart createOptionsWithDictionary:mockedOptions error:&error];
+    XCTAssertNotNil(options);
+    XCTAssertNil(error);
+    // A native `captureMessage` sets only `formatted`.
+    SentryEvent *ignoredEvent = [[SentryEvent alloc] init];
+    ignoredEvent.message =
+        [[SentryMessage alloc] initWithFormatted:@"DropThisError: native message"];
+    SentryEvent *keptEvent = [[SentryEvent alloc] init];
+    keptEvent.message = [[SentryMessage alloc] initWithFormatted:@"Keep this native message"];
+
+    SentryEvent *ignoredResult = options.beforeSend(ignoredEvent);
+    SentryEvent *keptResult = options.beforeSend(keptEvent);
+
+    XCTAssertNil(ignoredResult, @"Event with matching message.formatted should be dropped");
+    XCTAssertNotNil(keptResult, @"Event with non-matching message.formatted should be kept");
+}
+
 - (void)testStartIgnoreErrorsRunsBeforeBeforeSendOfConfigureOptions
 {
     __block NSUInteger configureOptionsBeforeSendCalls = 0;
