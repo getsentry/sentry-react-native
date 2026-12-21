@@ -175,8 +175,7 @@ function setupErrorUtilsGlobalHandler(): void {
     }
   };
 
-  // oxlint-disable-next-line typescript-eslint(no-explicit-any)
-  const handleError = async (error: any, isFatal: boolean | undefined, report: () => void): Promise<void> => {
+  const handleError = async (error: unknown, isFatal: boolean | undefined, report: () => void): Promise<void> => {
     // We want to handle fatals, but only in production mode.
     const shouldHandleFatal = isFatal && !__DEV__;
     if (shouldHandleFatal) {
