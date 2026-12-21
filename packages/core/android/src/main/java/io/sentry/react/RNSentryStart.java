@@ -83,9 +83,13 @@ final class RNSentryStart {
         options -> updateWithReactDefaults(options, currentActivity, jsSdkVersion);
     Sentry.OptionsConfiguration<SentryAndroidOptions> rnConfigurationOptions =
         options -> getSentryAndroidOptions(options, rnOptions, logger);
+    final @Nullable RNSentryIgnoreErrors ignoreErrors =
+        RNSentryIgnoreErrors.fromOptions(rnOptions, logger);
+    Sentry.OptionsConfiguration<SentryAndroidOptions> finals =
+        options -> updateWithReactFinals(options, ignoreErrors);
     RNSentryCompositeOptionsConfiguration compositeConfiguration =
         new RNSentryCompositeOptionsConfiguration(
-            rnConfigurationOptions, defaults, configuration, RNSentryStart::updateWithReactFinals);
+            rnConfigurationOptions, defaults, configuration, finals);
     SentryAndroid.init(context, compositeConfiguration);
   }
 
@@ -373,9 +377,21 @@ final class RNSentryStart {
    * applied after the configureOptions callback during manual native initialization.
    */
   static void updateWithReactFinals(@NotNull SentryAndroidOptions options) {
+    updateWithReactFinals(options, null);
+  }
+
+  /**
+   * Like {@link #updateWithReactFinals(SentryAndroidOptions)}, and drops events matching the JS
+   * `ignoreErrors` before the user's `beforeSend`, which can't remove the filter this way.
+   */
+  static void updateWithReactFinals(
+      @NotNull SentryAndroidOptions options, @Nullable RNSentryIgnoreErrors ignoreErrors) {
     BeforeSendCallback userBeforeSend = options.getBeforeSend();
     options.setBeforeSend(
         (event, hint) -> {
+          if (ignoreErrors != null && ignoreErrors.isIgnored(event)) {
+            return null;
+          }
           setEventOriginTag(event);
           // Note: In Sentry Android SDK v7, native SDK packages/integrations are already
           // included in the SDK version set during initialization, so no need to copy them here.

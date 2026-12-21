@@ -7728,37 +7728,37 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/browser-utils@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/browser-utils@npm:10.78.1"
+"@sentry/browser-utils@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/browser-utils@npm:10.78.2"
   dependencies:
     "@sentry/conventions": "npm:^0.16.0"
-    "@sentry/core": "npm:10.78.1"
-  checksum: 10c0/27cbe723190977b90bf680a328cb7994da7c0841124ac6500dc72b05c1762f94119f341259b13256762067a6d57de6fa3cc894099b2e244cf6cb95aaf4929cf6
+    "@sentry/core": "npm:10.78.2"
+  checksum: 10c0/3b9c501b604e9c32948a991f594a4a6313e8627e36c83f63bbc00ef875a7c2a151c35511bcf05a62219296140783e34ce7eec813e81249c43acd79f81d8670e3
   languageName: node
   linkType: hard
 
-"@sentry/browser@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/browser@npm:10.78.1"
+"@sentry/browser@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/browser@npm:10.78.2"
   dependencies:
-    "@sentry/browser-utils": "npm:10.78.1"
+    "@sentry/browser-utils": "npm:10.78.2"
     "@sentry/conventions": "npm:^0.16.0"
-    "@sentry/core": "npm:10.78.1"
-    "@sentry/feedback": "npm:10.78.1"
-    "@sentry/replay": "npm:10.78.1"
-    "@sentry/replay-canvas": "npm:10.78.1"
-  checksum: 10c0/25af1febbfeb2199a894d70bd4e387c8b33213b4f2a6833ba053fabd457ec3fcbe6f26f538acf62ede63857d8403cf9796e1ef2dd73434a9f27511493132a7cb
+    "@sentry/core": "npm:10.78.2"
+    "@sentry/feedback": "npm:10.78.2"
+    "@sentry/replay": "npm:10.78.2"
+    "@sentry/replay-canvas": "npm:10.78.2"
+  checksum: 10c0/b7a312df1f1d284d10c06cefa4ff95955d871c8941d8d3f2600dcaf947a6267d0bcbd9a20bd350f00e9a6ddda59729d4279fb970d412e775ad1566efff272224
   languageName: node
   linkType: hard
 
-"@sentry/bundler-plugins@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/bundler-plugins@npm:10.78.1"
+"@sentry/bundler-plugins@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/bundler-plugins@npm:10.78.2"
   dependencies:
     "@babel/core": "npm:^7.18.5"
     "@sentry/cli": "npm:^2.58.6"
-    "@sentry/core": "npm:10.78.1"
+    "@sentry/core": "npm:10.78.2"
     dotenv: "npm:^17.4.2"
     find-up: "npm:^5.0.0"
     glob: "npm:^13.0.6"
@@ -7771,7 +7771,7 @@ __metadata:
       optional: true
     webpack:
       optional: true
-  checksum: 10c0/87fc063ec698a151bc311981717979276ae4691c50bc18588b6d59b30b08a35e225edd02b173364628b8159533e8edf725e5259a9c4efcaa5f3cee077440b670
+  checksum: 10c0/09335529c0a84edafc7e6d0c30e1d80773e10d7dc4ff7d6f38a8df9937767557bde931ee46c28ddde103d4faaf99220fde2c5f3be2b019bc1b6da3e1ea0b0818
   languageName: node
   linkType: hard
 
@@ -7991,19 +7991,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/core@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/core@npm:10.78.1"
+"@sentry/core@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/core@npm:10.78.2"
   dependencies:
     "@sentry/conventions": "npm:^0.16.0"
-  checksum: 10c0/38fe04405a84f4249dd40240a91ea0473596a4d1a1e37d6cb7bb40e22215f01ac530d35c5a132be913a9819634e35984745eb960259f4183e6e57c75e7197191
+  checksum: 10c0/eddb1f4caee7ecc0f16f709babe605a1de3e1c6ae1b984275275d94e008366e711574fea92cea8884f57827e4b3e3ee36c115cc362086c4694a6f5c332d3f1b2
   languageName: node
   linkType: hard
 
-"@sentry/eslint-plugin-sdk@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/eslint-plugin-sdk@npm:10.78.1"
-  checksum: 10c0/356faa9096023ea549a2c3ae289ff481d2524822caa051aa81c17941885964ff75c6d260344038284c740a21b6376b44962b1632a6b958b95616ce609301ce34
+"@sentry/eslint-plugin-sdk@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/eslint-plugin-sdk@npm:10.78.2"
+  checksum: 10c0/e6aef44c9a0a2e9ca375d798d286f88d8e95097ed19aa1c2b455a89ffc30a718dc004f7bb36027b70742c804b3610eebf62c2104a7a0cf579f711e8fc1c1a879
   languageName: node
   linkType: hard
 
@@ -8012,7 +8012,7 @@ __metadata:
   resolution: "@sentry/expo-upload-sourcemaps@workspace:packages/expo-upload-sourcemaps"
   dependencies:
     "@sentry/cli": "npm:3.8.2"
-    sentry: "npm:^4.8.0"
+    sentry: "npm:^4.9.0"
   peerDependencies:
     "@expo/env": "*"
     dotenv: "*"
@@ -8029,12 +8029,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@sentry/feedback@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/feedback@npm:10.78.1"
+"@sentry/feedback@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/feedback@npm:10.78.2"
   dependencies:
-    "@sentry/core": "npm:10.78.1"
-  checksum: 10c0/3e5f041cdddaa823b4ece5e1a405c2f5c4f5701c5a38e00cb3f8877a5385a592f098938407dcfac64d22111456f3b7efec1357b76490af3d01b23286b388fc86
+    "@sentry/core": "npm:10.78.2"
+  checksum: 10c0/edeca74e51015e388f1120fb8e889742c447394a36c1a455aacecac165a0cdaab7f0cb599feca82e44a9b8759858b476dae7d96d93ab47d2b9dcaba278e7fc97
   languageName: node
   linkType: hard
 
@@ -8098,7 +8098,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/react-native@npm:8.39.0, @sentry/react-native@workspace:packages/core":
+"@sentry/react-native@npm:8.40.2, @sentry/react-native@workspace:packages/core":
   version: 0.0.0-use.local
   resolution: "@sentry/react-native@workspace:packages/core"
   dependencies:
@@ -8110,14 +8110,14 @@ __metadata:
     "@mswjs/interceptors": "npm:^0.25.15"
     "@react-native/babel-preset": "npm:0.89.1"
     "@react-native/jest-preset": "npm:0.89.1"
-    "@sentry/browser": "npm:10.78.1"
-    "@sentry/bundler-plugins": "npm:10.78.1"
+    "@sentry/browser": "npm:10.78.2"
+    "@sentry/bundler-plugins": "npm:10.78.2"
     "@sentry/cli": "npm:3.8.2"
-    "@sentry/core": "npm:10.78.1"
-    "@sentry/eslint-plugin-sdk": "npm:10.78.1"
+    "@sentry/core": "npm:10.78.2"
+    "@sentry/eslint-plugin-sdk": "npm:10.78.2"
     "@sentry/expo-upload-sourcemaps": "workspace:*"
-    "@sentry/react": "npm:10.78.1"
-    "@sentry/typescript": "npm:10.78.1"
+    "@sentry/react": "npm:10.78.2"
+    "@sentry/typescript": "npm:10.78.2"
     "@sentry/wizard": "npm:9.2.0"
     "@testing-library/react-native": "npm:^13.2.2"
     "@types/jest": "npm:^29.5.13"
@@ -8147,7 +8147,7 @@ __metadata:
     react-native: "npm:0.89.1"
     react-test-renderer: "npm:19.3.0"
     rimraf: "npm:^4.1.1"
-    sentry: "npm:^4.8.0"
+    sentry: "npm:^4.9.0"
     ts-jest: "npm:^29.3.1"
     typescript: "npm:~5.9.3"
     uglify-js: "npm:^3.17.4"
@@ -8209,36 +8209,36 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@sentry/react@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/react@npm:10.78.1"
+"@sentry/react@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/react@npm:10.78.2"
   dependencies:
-    "@sentry/browser": "npm:10.78.1"
+    "@sentry/browser": "npm:10.78.2"
     "@sentry/conventions": "npm:^0.16.0"
-    "@sentry/core": "npm:10.78.1"
+    "@sentry/core": "npm:10.78.2"
   peerDependencies:
     react: ^16.14.0 || 17.x || 18.x || 19.x
-  checksum: 10c0/9494e5e079f011c38c2f4922e246df30adec08bd93570e3980e5eae474418e5a3d3056bda8efb1219987c245afe9011cf437ee06956bd524602fc437cf4509e7
+  checksum: 10c0/e0281eecaaf5ef6da92dc970420c0165a07acb70cd138c1f61db184ef757670e645fe0ed6efab0c699502e9ae1c7b8d280b2801e7a03490a7f32cec00bcfd4ab
   languageName: node
   linkType: hard
 
-"@sentry/replay-canvas@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/replay-canvas@npm:10.78.1"
+"@sentry/replay-canvas@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/replay-canvas@npm:10.78.2"
   dependencies:
-    "@sentry/core": "npm:10.78.1"
-    "@sentry/replay": "npm:10.78.1"
-  checksum: 10c0/d31846493447caf90bef1dd0a8de6780fc3d9c5c2444b3eb4c7320d619884577803157b1e4dbc295d4bad9031832f98a00e6c11815cca2571781fb95934f486d
+    "@sentry/core": "npm:10.78.2"
+    "@sentry/replay": "npm:10.78.2"
+  checksum: 10c0/91e4bd6110e8877d86e12278f29a578bb9f70cb3263b1fa18d2817446e095a9e1478600922d3b89929ccb4cb4161eeb384808b742eb274183980783f827ed6ea
   languageName: node
   linkType: hard
 
-"@sentry/replay@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/replay@npm:10.78.1"
+"@sentry/replay@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/replay@npm:10.78.2"
   dependencies:
-    "@sentry/browser-utils": "npm:10.78.1"
-    "@sentry/core": "npm:10.78.1"
-  checksum: 10c0/a8d2db08c70e0a13114a92c932b14be14677ef76183fe54c0bd5f135da2313818b862daf7f731ae831da235cca145d0c1d65e25a028825b5d4a4284ea6e89f96
+    "@sentry/browser-utils": "npm:10.78.2"
+    "@sentry/core": "npm:10.78.2"
+  checksum: 10c0/0399a52f4353cf95350e59471304c3dd37be7747a6510a3945767f114b04fc65d9e65d93e4fb18590ceb21d82e5a34d99fa455663f05072d5f8b459fe6be3a48
   languageName: node
   linkType: hard
 
@@ -8255,12 +8255,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/typescript@npm:10.78.1":
-  version: 10.78.1
-  resolution: "@sentry/typescript@npm:10.78.1"
+"@sentry/typescript@npm:10.78.2":
+  version: 10.78.2
+  resolution: "@sentry/typescript@npm:10.78.2"
   peerDependencies:
     typescript: ~5.8.0
-  checksum: 10c0/9456d8ec07f161eee52aee8e185fc49e834964dc003bf65ac5ff0c24c9bbf3b9c18c76a50fb6cfcc97a2b7a70be9040265ee492b90ab9ed3e5bcc6f33db1fdcf
+  checksum: 10c0/8cf89a8a362308d2fb3fb425efc140d7e01d12532ff34759e94c62e13b2086d99f4dea2633635c0cf8c88399311fcfab20e344138ba554358a319053301fb7ec
   languageName: node
   linkType: hard
 
@@ -19593,7 +19593,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-runtime@npm:0.87.1":
+"metro-runtime@npm:0.87.1, metro-runtime@npm:^0.87.1":
   version: 0.87.1
   resolution: "metro-runtime@npm:0.87.1"
   dependencies:
@@ -19603,7 +19603,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-runtime@npm:0.87.3, metro-runtime@npm:^0.87.1":
+"metro-runtime@npm:0.87.3":
   version: 0.87.3
   resolution: "metro-runtime@npm:0.87.3"
   dependencies:
@@ -25330,8 +25330,8 @@ __metadata:
   dependencies:
     "@babel/preset-env": "npm:^7.25.3"
     "@babel/preset-typescript": "npm:^7.18.6"
-    "@sentry/core": "npm:10.78.1"
-    "@sentry/react-native": "npm:8.39.0"
+    "@sentry/core": "npm:10.78.2"
+    "@sentry/react-native": "npm:8.40.2"
     "@types/node": "npm:^20.9.3"
     "@types/react": "npm:^19.1.4"
     appium: "npm:3.2.2"
@@ -25359,9 +25359,9 @@ __metadata:
   dependencies:
     "@babel/core": "npm:^7.26.0"
     "@babel/preset-env": "npm:^7.26.0"
-    "@sentry/bundler-plugins": "npm:10.78.1"
-    "@sentry/core": "npm:10.78.1"
-    "@sentry/react-native": "npm:8.39.0"
+    "@sentry/bundler-plugins": "npm:10.78.2"
+    "@sentry/core": "npm:10.78.2"
+    "@sentry/react-native": "npm:8.40.2"
     "@types/node": "npm:20.10.4"
     "@types/react": "npm:~19.3.0"
     expo: "npm:^58.0.14"
@@ -25401,9 +25401,9 @@ __metadata:
     "@react-navigation/bottom-tabs": "npm:^6.5.12"
     "@react-navigation/native": "npm:^6.1.9"
     "@react-navigation/stack": "npm:^6.3.20"
-    "@sentry/core": "npm:10.78.1"
-    "@sentry/react": "npm:10.78.1"
-    "@sentry/react-native": "npm:8.39.0"
+    "@sentry/core": "npm:10.78.2"
+    "@sentry/react": "npm:10.78.2"
+    "@sentry/react-native": "npm:8.40.2"
     "@types/react": "npm:^19.1.4"
     "@types/react-native-vector-icons": "npm:^6.4.18"
     babel-plugin-module-resolver: "npm:^5.0.0"
@@ -25448,10 +25448,10 @@ __metadata:
     "@react-navigation/native-stack": "npm:^7.3.24"
     "@react-navigation/stack": "npm:^7.4.5"
     "@reduxjs/toolkit": "npm:^2.8.2"
-    "@sentry/bundler-plugins": "npm:10.78.1"
-    "@sentry/core": "npm:10.78.1"
-    "@sentry/react": "npm:10.78.1"
-    "@sentry/react-native": "npm:8.39.0"
+    "@sentry/bundler-plugins": "npm:10.78.2"
+    "@sentry/core": "npm:10.78.2"
+    "@sentry/react": "npm:10.78.2"
+    "@sentry/react-native": "npm:8.40.2"
     "@shopify/flash-list": "npm:^2.0.2"
     "@testing-library/react-native": "npm:^13.2.2"
     "@types/jest": "npm:^29.5.14"
@@ -25505,7 +25505,7 @@ __metadata:
     "@react-native/babel-preset": "npm:0.87.1"
     "@react-native/metro-config": "npm:0.87.1"
     "@react-native/typescript-config": "npm:0.87.1"
-    "@sentry/react-native": "npm:8.39.0"
+    "@sentry/react-native": "npm:8.40.2"
     "@types/react": "npm:^19.0.0"
     jest: "npm:^29.6.3"
     react: "npm:19.2.3"
@@ -25537,7 +25537,7 @@ __metadata:
     "@react-native/babel-preset": "npm:0.79.6"
     "@react-native/metro-config": "npm:0.79.6"
     "@react-native/typescript-config": "npm:0.79.6"
-    "@sentry/react-native": "npm:8.39.0"
+    "@sentry/react-native": "npm:8.40.2"
     "@types/react": "npm:^19.0.0"
     jest: "npm:^29.6.3"
     react: "npm:19.0.0"
@@ -25562,13 +25562,13 @@ __metadata:
     pmd-bin: "npm:^2.5.0"
     react-native-version: "npm:^4.0.0"
     replace-in-file: "npm:^7.0.1"
-    sentry: "npm:^4.8.0"
+    sentry: "npm:^4.9.0"
   languageName: unknown
   linkType: soft
 
-"sentry@npm:^4.8.0":
-  version: 4.8.0
-  resolution: "sentry@npm:4.8.0"
+"sentry@npm:^4.9.0":
+  version: 4.9.0
+  resolution: "sentry@npm:4.9.0"
   dependencies:
     "@sentry/cli-sqlite-wasm": "npm:0.8.59"
   dependenciesMeta:
@@ -25576,7 +25576,7 @@ __metadata:
       optional: true
   bin:
     sentry: dist/bin.cjs
-  checksum: 10c0/a3a9b3b633bfd7c276bfa92c5a626607ba7096b41e81a0f69ff3ad3490d18b1d8b038676e42b10021d0aeeb0c929c198855132f20aeccfa83c59c0f91535a0c6
+  checksum: 10c0/c1e074fde47b4ac5816f13d7f4409b5de57c258f24e58f5bd0ea810756f05e88db04406c34a626e7340fa90cc22607db7896b292d9c7ab7c964b91ceadada43e
   languageName: node
   linkType: hard
 
@@ -28383,8 +28383,8 @@ __metadata:
   linkType: hard
 
 "ws@npm:^7.5.11":
-  version: 7.5.15
-  resolution: "ws@npm:7.5.15"
+  version: 7.5.16
+  resolution: "ws@npm:7.5.16"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ^5.0.2
@@ -28393,7 +28393,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/6ed42f65c38e08e1f190e24ced576831a87696cf0cc98a861de2cc0e55c678232665b22095a81238dcc0c868627b4538d94d949284c704c073d3b2c4f687bb8f
+  checksum: 10c0/936bdd04ea814bbcb45566fc97c344dce3bbad66c95737090b859a1880aafe2461e2372c03bd707dc6fe7cba74874c65b600778bc230e29f2217b04241cd7e5e
   languageName: node
   linkType: hard
 

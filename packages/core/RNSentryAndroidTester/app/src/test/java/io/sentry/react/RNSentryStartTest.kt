@@ -5,12 +5,14 @@ import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.common.JavascriptException
 import io.sentry.Breadcrumb
+import io.sentry.Hint
 import io.sentry.ILogger
 import io.sentry.ReplayController
 import io.sentry.SentryEvent
 import io.sentry.android.core.CurrentActivityHolder
 import io.sentry.android.core.SentryAndroidOptions
 import io.sentry.android.core.internal.util.ScreenshotMasking
+import io.sentry.protocol.Message
 import io.sentry.protocol.SdkVersion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -583,4 +585,42 @@ class RNSentryStartTest {
             options.sessionReplay.networkDetailAllowUrls,
         )
     }
+
+    @Test
+    fun `ignoreErrors options don't change the ignored errors of the native SDK`() {
+        val options = SentryAndroidOptions().apply { addIgnoredError("ManifestError") }
+        val rnOptions = JavaOnlyMap.of("ignoreErrorsStr", JavaOnlyArray.of("DropThisError"))
+
+        RNSentryStart.getSentryAndroidOptions(options, rnOptions, logger)
+
+        assertEquals(listOf("ManifestError"), options.ignoredErrors!!.map { it.filterString })
+    }
+
+    @Test
+    fun `react finals beforeSend drops events matching ignoreErrors before the user beforeSend`() {
+        var userBeforeSendCalls = 0
+        val options =
+            SentryAndroidOptions().apply {
+                setBeforeSend { event, _ ->
+                    userBeforeSendCalls++
+                    event
+                }
+            }
+        val rnOptions = JavaOnlyMap.of("ignoreErrorsStr", JavaOnlyArray.of("DropThisError"))
+
+        RNSentryStart.updateWithReactFinals(options, RNSentryIgnoreErrors.fromOptions(rnOptions, logger))
+        val ignored = options.beforeSend!!.execute(messageEvent("DropThisError: native"), Hint())
+        val kept = options.beforeSend!!.execute(messageEvent("Keep this native message"), Hint())
+
+        assertNull(ignored)
+        assertNotNull(kept)
+        assertEquals(1, userBeforeSendCalls)
+    }
+
+    /** A native `captureMessage` sets only `formatted`. */
+    private fun messageEvent(formatted: String): SentryEvent =
+        SentryEvent().apply {
+            message =
+                Message().apply { this.formatted = formatted }
+        }
 }
