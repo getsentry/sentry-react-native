@@ -36,10 +36,12 @@ import io.sentry.SentryEvent;
 import io.sentry.SentryItemType;
 import io.sentry.SentryOptions;
 import io.sentry.Session;
+import io.sentry.UncaughtExceptionHandlerIntegration.UncaughtExceptionHint;
 import io.sentry.android.core.InternalSentrySdk;
 import io.sentry.cache.EnvelopeCache;
 import io.sentry.cache.IEnvelopeCache;
 import io.sentry.transport.NoOpEnvelopeCache;
+import io.sentry.util.HintUtils;
 import io.sentry.vendor.Base64;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -135,9 +137,12 @@ public class RNSentryCaptureEnvelopeTest {
       module.captureEnvelope(eventEnvelope(), hardCrashed(true), promise);
 
       final ArgumentCaptor<SentryEnvelope> stored = ArgumentCaptor.forClass(SentryEnvelope.class);
-      verify(cache).storeEnvelope(stored.capture(), any(Hint.class));
+      final ArgumentCaptor<Hint> hint = ArgumentCaptor.forClass(Hint.class);
+      verify(cache).storeEnvelope(stored.capture(), hint.capture());
+      assertTrue(HintUtils.hasType(hint.getValue(), UncaughtExceptionHint.class));
       assertEquals(List.of(SentryItemType.Event), itemTypes(stored.getValue()));
       verify(scopes, never()).captureEnvelope(any());
+      verify(scopes, never()).captureEnvelope(any(), any());
       internal.verify(() -> InternalSentrySdk.captureEnvelope(any(), anyBoolean()), never());
       verify(promise).resolve(true);
     }
@@ -192,7 +197,9 @@ public class RNSentryCaptureEnvelopeTest {
       module.captureEnvelope(eventEnvelope(), hardCrashed(true), promise);
 
       verify(cache).storeEnvelope(any(), any(Hint.class));
-      verify(scopes).captureEnvelope(any(SentryEnvelope.class));
+      final ArgumentCaptor<Hint> hint = ArgumentCaptor.forClass(Hint.class);
+      verify(scopes).captureEnvelope(any(SentryEnvelope.class), hint.capture());
+      assertTrue(HintUtils.hasType(hint.getValue(), UncaughtExceptionHint.class));
       verify(promise).resolve(true);
     }
   }
@@ -211,7 +218,7 @@ public class RNSentryCaptureEnvelopeTest {
 
       module.captureEnvelope(eventEnvelope(), hardCrashed(true), promise);
 
-      verify(scopes).captureEnvelope(any(SentryEnvelope.class));
+      verify(scopes).captureEnvelope(any(SentryEnvelope.class), any(Hint.class));
       assertTrue(sessionFile.exists());
     }
   }
