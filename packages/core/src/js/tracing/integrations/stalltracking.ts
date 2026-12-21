@@ -5,12 +5,14 @@ import { debug, spanIsSampled, spanToJSON, timestampInSeconds } from '@sentry/co
 import { AppState } from 'react-native';
 
 import type { ReactNativeClient } from '../../client';
+import type { ReactNativeClientOptions } from '../../options';
 
 import { STALL_COUNT, STALL_LONGEST_TIME, STALL_TOTAL_TIME } from '../../measurements';
 import { observeLongTasks, supportsLongTasks } from '../../utils/longTaskObserver';
 import { isRootSpan } from '../../utils/span';
 import { recordForegroundHistory } from '../../utils/stateHistory';
 import { setSpanMeasurement } from '../utils';
+import { INTEGRATION_NAME as APP_START_INTEGRATION_NAME } from './appStart';
 
 const INTEGRATION_NAME = 'StallTracking';
 
@@ -37,7 +39,7 @@ interface Stall {
  * https://github.com/facebook/react-native/blob/006f5afe120c290a37cf6ff896748fbc062bf7ed/Libraries/Interaction/JSEventLoopWatchdog.js
  *
  * Only the part of a stall inside the transaction counts toward its measurements. When the app start integration
- * moves the start of the first transaction back to the process start, the stalls before the first root span count too.
+ * moves the start of a transaction back to the process start, the stalls before the first root span count too.
  */
 export const stallTrackingIntegration = ({
   minimumStallThresholdMs = 50,
@@ -52,13 +54,16 @@ export const stallTrackingIntegration = ({
   const rootSpans: Span[] = [];
   const stalls: Stall[] = [];
   let takeLongTasks: (() => void) | undefined;
-  /** The first tracked root span. The stalls before it starts are kept until it ends, for the app start. */
-  let firstRootSpan: Span | undefined;
-  /** The stalls up to the end of the first root span, until the app start integration processes its event. */
-  let firstRootSpanStalls: { spanId: string; stalls: Stall[] } | undefined;
+  /**
+   * Until the app start integration attaches the app start, the stalls from the process start are kept, and each
+   * ended root span keeps its stalls by span id. App start can attach to a later transaction than the first one,
+   * for example when the first one is discarded.
+   */
+  let isAppStartPending = true;
+  const appStartCandidates = new Map<string, Stall[]>();
 
   const recordStall = (startTimestamp: number, durationMs: number): void => {
-    if (durationMs < minimumStallThresholdMs || (rootSpans.length === 0 && firstRootSpan)) {
+    if (durationMs < minimumStallThresholdMs || (rootSpans.length === 0 && !isAppStartPending)) {
       return;
     }
     stalls.push({ startTimestamp, durationMs });
@@ -131,6 +136,13 @@ export const stallTrackingIntegration = ({
     (client as ReactNativeClient).on('appStartAttached', _onAppStartAttached);
   };
 
+  const afterAllSetup = (client: Client): void => {
+    const { enableAppStartTracking } = client.getOptions() as ReactNativeClientOptions;
+    if (!enableAppStartTracking || !client.getIntegrationByName(APP_START_INTEGRATION_NAME)) {
+      isAppStartPending = false;
+    }
+  };
+
   const _onSpanStart = (rootSpan: Span): void => {
     if (!isRootSpan(rootSpan) || !spanIsSampled(rootSpan)) {
       return;
@@ -146,7 +158,6 @@ export const stallTrackingIntegration = ({
     if (!takeLongTasks) {
       _startTracking();
     }
-    firstRootSpan = firstRootSpan ?? rootSpan;
     rootSpans.push(rootSpan);
     if (rootSpans.length > MAX_RUNNING_TRANSACTIONS) {
       rootSpans.shift();
@@ -172,11 +183,14 @@ export const stallTrackingIntegration = ({
     const { start_timestamp: startTimestamp, timestamp: endTimestamp = timestampInSeconds() } = spanToJSON(rootSpan);
     const { count, total, longest } = measureStalls(stalls, startTimestamp, endTimestamp);
 
-    if (rootSpan === firstRootSpan) {
-      firstRootSpanStalls = {
-        spanId: rootSpan.spanContext().spanId,
-        stalls: stalls.filter(stall => stall.startTimestamp < endTimestamp),
-      };
+    if (isAppStartPending) {
+      appStartCandidates.set(
+        rootSpan.spanContext().spanId,
+        stalls.filter(stall => stall.startTimestamp < endTimestamp),
+      );
+      if (appStartCandidates.size > MAX_RUNNING_TRANSACTIONS) {
+        appStartCandidates.delete(appStartCandidates.keys().next().value as string);
+      }
     }
 
     _removeUnusedStalls();
@@ -192,16 +206,22 @@ export const stallTrackingIntegration = ({
    */
   const _onAppStartAttached = (event: Event): void => {
     const spanId = event.contexts?.trace?.span_id;
-    if (!firstRootSpanStalls || spanId !== firstRootSpanStalls.spanId || !event.measurements?.[STALL_COUNT]) {
-      return;
-    }
+    const candidateStalls = spanId !== undefined ? appStartCandidates.get(spanId) : undefined;
+    isAppStartPending = false;
+    appStartCandidates.clear();
+    _removeUnusedStalls();
+
     const { start_timestamp: startTimestamp, timestamp: endTimestamp } = event;
-    if (startTimestamp === undefined || endTimestamp === undefined) {
+    if (
+      !candidateStalls ||
+      !event.measurements?.[STALL_COUNT] ||
+      startTimestamp === undefined ||
+      endTimestamp === undefined
+    ) {
       return;
     }
 
-    const { count, total, longest } = measureStalls(firstRootSpanStalls.stalls, startTimestamp, endTimestamp);
-    firstRootSpanStalls = undefined;
+    const { count, total, longest } = measureStalls(candidateStalls, startTimestamp, endTimestamp);
     event.measurements[STALL_COUNT] = { value: count, unit: 'none' };
     event.measurements[STALL_TOTAL_TIME] = { value: total, unit: 'millisecond' };
     event.measurements[STALL_LONGEST_TIME] = { value: longest, unit: 'millisecond' };
@@ -210,14 +230,16 @@ export const stallTrackingIntegration = ({
   const _removeUnusedStalls = (): void => {
     if (rootSpans.length === 0) {
       _stopTracking();
+    }
+    if (isAppStartPending) {
+      return;
+    }
+    if (rootSpans.length === 0) {
       stalls.length = 0;
       return;
     }
 
-    // The stalls before the first root span stay until it ends, for its app start.
-    const earliestStart = rootSpans.includes(firstRootSpan as Span)
-      ? -Infinity
-      : Math.min(...rootSpans.map(span => spanToJSON(span).start_timestamp));
+    const earliestStart = Math.min(...rootSpans.map(span => spanToJSON(span).start_timestamp));
     const firstUsed = stalls.findIndex(stall => stallEnd(stall) > earliestStart);
     stalls.splice(0, firstUsed === -1 ? stalls.length : firstUsed);
   };
@@ -249,6 +271,7 @@ export const stallTrackingIntegration = ({
   return {
     name: INTEGRATION_NAME,
     setup,
+    afterAllSetup,
 
     /** For testing only @private */
     _internalState: state,
