@@ -6,6 +6,22 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
+## Unreleased
+
+### Dependencies
+
+- Bump CLI from v4.8.0 to v4.9.0 ([#7253](https://github.com/getsentry/sentry-react-native/pull/7253))
+  - [changelog](https://github.com/getsentry/toolkit/blob/main/CHANGELOG.md#490)
+  - [diff](https://github.com/getsentry/toolkit/compare/cli@4.8.0...cli@4.9.0)
+
+## 8.40.2
+
+### Dependencies
+
+- Bump Cocoa SDK from v9.37.0 to v9.37.1 ([#7248](https://github.com/getsentry/sentry-react-native/pull/7248))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9371)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.37.0...9.37.1)
+
 ## 8.40.1
 
 ### Fixes
