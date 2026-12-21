@@ -74,6 +74,17 @@ export interface SentryMetroConfigOptions {
    */
   includeWebFeedback?: boolean;
   /**
+   * Resolves `react-native-webview` to a version of its `WebView` that applies the
+   * `webViewTracing` option of `Sentry.init`, so every WebView on the allowed hosts continues
+   * the app's trace. Without the option, the WebView renders with unchanged props.
+   *
+   * Set to `false` to keep `react-native-webview` unchanged. `webViewTracing` then has no
+   * effect, and `sentryWebViewProps` still works per WebView.
+   *
+   * @default true
+   */
+  includeWebViewTracing?: boolean;
+  /**
    * Add Sentry Metro Server Middleware which
    * enables the app to fetch stack frames source context.
    * @default true
@@ -144,6 +155,7 @@ export function withSentryConfig(
     annotateReactComponents = false,
     includeWebReplay,
     includeWebFeedback,
+    includeWebViewTracing = true,
     enableSourceContextInDevelopment = true,
     optionsFile = true,
     autoWrapExpoRouterErrorBoundary = false,
@@ -167,7 +179,9 @@ export function withSentryConfig(
     newConfig = withSentryFeedbackResolver(newConfig, includeWebFeedback);
   }
   newConfig = withSentryExcludeServerOnlyResolver(newConfig);
-  newConfig = withSentryWebViewResolver(newConfig);
+  if (includeWebViewTracing) {
+    newConfig = withSentryWebViewResolver(newConfig);
+  }
   if (enableSourceContextInDevelopment) {
     newConfig = withSentryMiddleware(newConfig);
   }
@@ -218,7 +232,9 @@ export function getSentryExpoConfig(
     newConfig = withSentryFeedbackResolver(newConfig, options.includeWebFeedback);
   }
   newConfig = withSentryExcludeServerOnlyResolver(newConfig);
-  newConfig = withSentryWebViewResolver(newConfig);
+  if (options.includeWebViewTracing ?? true) {
+    newConfig = withSentryWebViewResolver(newConfig);
+  }
 
   if (options.enableSourceContextInDevelopment ?? true) {
     newConfig = withSentryMiddleware(newConfig);
@@ -486,13 +502,21 @@ function isWebViewShim(originModulePath: string): boolean {
 
 /**
  * Resolves `react-native-webview` to Sentry's shim on Android and iOS, so the `webViewTracing`
- * option connects every `WebView` without changes to the app's code. The shim's own import of
- * `react-native-webview` resolves as if it came from the project root, so it reaches the app's
- * copy also when the SDK is linked from outside the app (e.g. in a monorepo).
+ * option connects every `WebView` without changes to the app's code.
+ *
+ * The shim imports the copy of `react-native-webview` that the project root resolves to, which
+ * also works when the SDK is linked from outside the app (e.g. in a monorepo). So an import is
+ * redirected only when it resolves to that same copy:
+ * - When it doesn't resolve at all, the error is thrown unchanged, so an optional `require` in a
+ *   `try`/`catch` keeps working in apps without `react-native-webview`.
+ * - A different copy, such as a nested one that isn't hoisted, keeps resolving to itself.
+ *   Its `WebView` isn't wrapped.
  */
 export function withSentryWebViewResolver(config: MetroConfig): MetroConfig {
   const originalResolver = config.resolver?.resolveRequest as CustomResolver | CustomResolverBeforeMetro068 | undefined;
   const projectRoot = config.projectRoot ?? process.cwd();
+  /** The file the project root resolves `react-native-webview` to, per platform, or `null` when it doesn't resolve. */
+  const projectRootWebViewFiles = new Map<string, string | null>();
 
   const sentryWebViewResolverRequest: CustomResolver = (
     context: CustomResolutionContext,
@@ -500,32 +524,55 @@ export function withSentryWebViewResolver(config: MetroConfig): MetroConfig {
     platform: string | null,
     oldMetroModuleName?: string,
   ) => {
-    let resolutionContext = context;
-    if ((platform === 'android' || platform === 'ios') && (oldMetroModuleName ?? moduleName) === REACT_NATIVE_WEBVIEW) {
-      if (!isWebViewShim((context as { originModulePath?: string }).originModulePath ?? '')) {
-        return { type: 'sourceFile', filePath: WEBVIEW_SHIM_PATH } as Resolution;
+    const resolveNext = (resolutionContext: CustomResolutionContext): Resolution => {
+      if (originalResolver) {
+        return oldMetroModuleName
+          ? originalResolver(resolutionContext, moduleName, platform, oldMetroModuleName)
+          : originalResolver(resolutionContext, moduleName, platform);
       }
-      resolutionContext = { ...context, originModulePath: path.join(projectRoot, 'package.json') };
-    }
-    if (originalResolver) {
-      return oldMetroModuleName
-        ? originalResolver(resolutionContext, moduleName, platform, oldMetroModuleName)
-        : originalResolver(resolutionContext, moduleName, platform);
-    }
 
-    // Prior 0.68, context.resolveRequest is sentryWebViewResolverRequest itself, which would cause infinite recursion.
-    if (context.resolveRequest === sentryWebViewResolverRequest) {
-      // oxlint-disable-next-line eslint(no-console)
-      console.error(
-        `Error: [@sentry/react-native/metro] Can not resolve the defaultResolver on Metro older than 0.68.
+      // Prior 0.68, context.resolveRequest is sentryWebViewResolverRequest itself, which would cause infinite recursion.
+      if (context.resolveRequest === sentryWebViewResolverRequest) {
+        // oxlint-disable-next-line eslint(no-console)
+        console.error(
+          `Error: [@sentry/react-native/metro] Can not resolve the defaultResolver on Metro older than 0.68.
 Please include your resolverRequest on your metroconfig or update your Metro version to 0.68 or higher.
 If you are still facing issues, report the issue at http://www.github.com/getsentry/sentry-react-native/issues`,
-      );
-      // Return required for test.
-      return process.exit(-1);
+        );
+        // Return required for test.
+        return process.exit(-1);
+      }
+
+      return context.resolveRequest(resolutionContext, moduleName, platform);
+    };
+
+    if ((platform !== 'android' && platform !== 'ios') || (oldMetroModuleName ?? moduleName) !== REACT_NATIVE_WEBVIEW) {
+      return resolveNext(context);
     }
 
-    return context.resolveRequest(resolutionContext, moduleName, platform);
+    const projectRootContext = { ...context, originModulePath: path.join(projectRoot, 'package.json') };
+    if (isWebViewShim((context as { originModulePath?: string }).originModulePath ?? '')) {
+      return resolveNext(projectRootContext);
+    }
+
+    // Throws unchanged when the importer can't resolve it, like without this resolver.
+    const resolution = resolveNext(context);
+
+    if (!projectRootWebViewFiles.has(platform)) {
+      let projectRootFile: string | null = null;
+      try {
+        projectRootFile = getSourceFilePath(resolveNext(projectRootContext));
+      } catch {
+        // The project root doesn't resolve it, so no import is redirected.
+      }
+      projectRootWebViewFiles.set(platform, projectRootFile);
+    }
+    const projectRootFile = projectRootWebViewFiles.get(platform);
+
+    if (projectRootFile && getSourceFilePath(resolution) === projectRootFile) {
+      return { type: 'sourceFile', filePath: WEBVIEW_SHIM_PATH } as Resolution;
+    }
+    return resolution;
   };
 
   return {
@@ -535,6 +582,10 @@ If you are still facing issues, report the issue at http://www.github.com/getsen
       resolveRequest: sentryWebViewResolverRequest,
     },
   };
+}
+
+function getSourceFilePath(resolution: Resolution): string | null {
+  return resolution.type === 'sourceFile' ? resolution.filePath : null;
 }
 
 type MetroFrame = Parameters<Required<Required<MetroConfig>['symbolicator']>['customizeFrame']>[0];

@@ -8,6 +8,18 @@
 
 ## Unreleased
 
+### Features
+
+- Add the `webViewTracing` option to connect every `react-native-webview` `<WebView>` on the allowed hosts to the app's trace without `sentryWebViewProps` ([#7239](https://github.com/getsentry/sentry-react-native/pull/7239))
+  - It needs Sentry's Metro config (`withSentryConfig` or `getSentryExpoConfig`) and works the same on Android and iOS, with no native setup. Restart Metro after upgrading. To keep `react-native-webview` unwrapped, set `includeWebViewTracing: false` in the Metro config.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    webViewTracing: { allowedHosts: ['example.com'] },
+  });
+  ```
+
 ### Fixes
 
 - Mark Android JS hard crashes in release builds as crashes in the offline cache, so `crashedLastRun()` returns `true` on the next launch and startup crashes are sent first ([#7252](https://github.com/getsentry/sentry-react-native/pull/7252))
@@ -41,16 +53,6 @@
 ## 8.40.0
 
 ### Features
-
-- Add the `webViewTracing` option to connect every `react-native-webview` `<WebView>` on the allowed hosts to the app's trace without `sentryWebViewProps` ([#7239](https://github.com/getsentry/sentry-react-native/pull/7239))
-  - It needs Sentry's Metro config (`withSentryConfig` or `getSentryExpoConfig`) and works the same on Android and iOS, with no native setup. Restart Metro after upgrading.
-
-  ```js
-  Sentry.init({
-    dsn: '__DSN__',
-    webViewTracing: { allowedHosts: ['example.com'] },
-  });
-  ```
 
 - Add `clearFeatureFlags()` to `featureFlagsIntegration` to remove all feature flags from the JavaScript scope and the native SDKs, for example after an account switch ([#7206](https://github.com/getsentry/sentry-react-native/pull/7206))
 - Add the `captureThresholdMs` option to `longTaskIntegration` to capture a warning event with the breadcrumbs for each long task that reaches the threshold ([#7147](https://github.com/getsentry/sentry-react-native/pull/7147))

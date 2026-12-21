@@ -765,7 +765,9 @@ export interface BaseReactNativeOptions {
    * `react-native-webview` to a version of its `WebView` that applies this option. It works the
    * same on Android and iOS, with no native setup. Restart Metro after upgrading the SDK.
    *
-   * A `<WebView>` that uses `sentryWebViewProps` keeps the hosts passed to it.
+   * A `<WebView>` that uses `sentryWebViewProps` keeps the hosts passed to it. A dependency that
+   * resolves its own copy of `react-native-webview` (not the project's) isn't covered. Set
+   * `includeWebViewTracing: false` in the Metro config to keep `react-native-webview` unchanged.
    *
    * @default undefined (no WebView receives the trace)
    */
