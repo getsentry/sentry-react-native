@@ -10,7 +10,7 @@
 
 ### Features
 
-- Add the touch latency to the `ui.action.touch` transactions of `TouchEventBoundary` on React Native 0.82 and newer with the New Architecture ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
+- Add the touch latency to the `ui.action.touch` transactions of `TouchEventBoundary` on React Native 0.82 and newer with the New Architecture ([#7266](https://github.com/getsentry/sentry-react-native/pull/7266))
   - The transaction gets the `touch_input_delay`, `touch_processing_time` and `touch_duration` measurements, and a `ui.interaction.touch` child span from the touch to the next UI update. The data comes from the Event Timing API, for taps of 16 ms or longer.
   - The transaction now starts at the touch, not in the JS touch handler, so it can be longer than before. Adjust alerts and dashboards that use the duration of `ui.action.touch` transactions.
   - It requires `enableUserInteractionTracing`.
