@@ -66,7 +66,7 @@ Pod::Spec.new do |s|
     'DEFINES_MODULE' => 'YES'
   }
 
-  sentry_cocoa_version = '9.37.0'
+  sentry_cocoa_version = '9.37.1'
 
   # Consume sentry-cocoa as a prebuilt `Sentry.xcframework` by default.
   #
@@ -232,6 +232,11 @@ Pod::Spec.new do |s|
   if defined? install_modules_dependencies
     # Default React Native dependencies for 0.71 and above (new and legacy architecture)
     install_modules_dependencies(s)
+    # React Native 0.89.1 adds `React-FabricImage`, which doesn't define a
+    # module. CocoaPods won't link a Swift pod against it as a static
+    # library, so `pod install` fails when React Native builds from source
+    # without frameworks. RNSentry includes no `React-FabricImage` header.
+    s.attributes_hash['dependencies']&.delete('React-FabricImage')
   else
     s.dependency 'React-Core'
 

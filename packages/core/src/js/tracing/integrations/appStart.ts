@@ -873,6 +873,9 @@ Reporting the app start measurement only and leaving the screen TTID/TTFD anchor
       });
     }
 
+    // The stall tracking integration measures the transaction again for its final interval.
+    (_client as ReactNativeClient | undefined)?.emit('appStartAttached', event);
+
     if (appStartEndData?.endFrames) {
       attachFrameDataToSpan(breakdownParent, appStartEndData.endFrames);
 

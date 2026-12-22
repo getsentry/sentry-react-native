@@ -8,6 +8,39 @@
 
 ## Unreleased
 
+### Fixes
+
+- Fix `pod install` failing on React Native 0.89.1 when React Native builds from source without `use_frameworks!` ([#7243](https://github.com/getsentry/sentry-react-native/pull/7243))
+- Mark Android JS hard crashes in release builds as crashes in the offline cache, so `crashedLastRun()` returns `true` on the next launch and startup crashes are sent first ([#7252](https://github.com/getsentry/sentry-react-native/pull/7252))
+
+### Dependencies
+
+- Bump CLI from v4.8.0 to v4.9.0 ([#7253](https://github.com/getsentry/sentry-react-native/pull/7253))
+  - [changelog](https://github.com/getsentry/toolkit/blob/main/CHANGELOG.md#490)
+  - [diff](https://github.com/getsentry/toolkit/compare/cli@4.8.0...cli@4.9.0)
+
+## 8.40.2
+
+### Dependencies
+
+- Bump Cocoa SDK from v9.37.0 to v9.37.1 ([#7248](https://github.com/getsentry/sentry-react-native/pull/7248))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9371)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.37.0...9.37.1)
+
+## 8.40.1
+
+### Fixes
+
+- Fix `dedupeIntegration` sending repeated identical errors when a later integration or `beforeSend` changes the previous event in place, for example its stack frames ([#27358](https://github.com/getsentry/sentry-javascript/pull/27358))
+
+### Dependencies
+
+- Bump JavaScript SDK from v10.78.1 to v10.78.2 ([#7247](https://github.com/getsentry/sentry-react-native/pull/7247))
+  - [changelog](https://github.com/getsentry/sentry-javascript/blob/develop/CHANGELOG.md#10782)
+  - [diff](https://github.com/getsentry/sentry-javascript/compare/10.78.1...10.78.2)
+
+## 8.40.0
+
 ### Features
 
 - Add `clearFeatureFlags()` to `featureFlagsIntegration` to remove all feature flags from the JavaScript scope and the native SDKs, for example after an account switch ([#7206](https://github.com/getsentry/sentry-react-native/pull/7206))
@@ -42,6 +75,7 @@
 
 ### Fixes
 
+- Count the stalls before the first navigation in the `stall_count`, `stall_total_time` and `stall_longest_time` measurements of the app start transaction ([#7246](https://github.com/getsentry/sentry-react-native/pull/7246))
 - Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7222](https://github.com/getsentry/sentry-react-native/pull/7222))
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
 - On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))
