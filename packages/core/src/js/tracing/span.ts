@@ -17,6 +17,8 @@ import {
 } from '@sentry/core';
 import { AppState, Platform } from 'react-native';
 
+import type { ReactNativeClient } from '../client';
+
 import { isRootSpan } from '../utils/span';
 import { NATIVE } from '../wrapper';
 import { adjustTransactionDuration, cancelInBackground } from './onSpanEndUtils';
@@ -25,6 +27,7 @@ import {
   SPAN_ORIGIN_AUTO_NAVIGATION_CUSTOM,
   SPAN_ORIGIN_MANUAL_INTERACTION,
 } from './origin';
+import { BEFORE_IDLE_SPAN_END_HOOK } from './utils';
 
 export const DEFAULT_NAVIGATION_SPAN_NAME = 'Route Change';
 
@@ -132,7 +135,12 @@ export const startIdleSpan = (
 
   getCurrentScope().setPropagationContext({ traceId: generateTraceId(), sampleRand: Math.random() });
 
-  const span = coreStartIdleSpan(startSpanOption, { finalTimeout, idleTimeout });
+  const span = coreStartIdleSpan(startSpanOption, {
+    finalTimeout,
+    idleTimeout,
+    // Children added before the end move the trimmed end of the idle span.
+    beforeSpanEnd: idleSpan => (client as ReactNativeClient).emit(BEFORE_IDLE_SPAN_END_HOOK, idleSpan),
+  });
   syncPropagationContextToNative(span);
   cancelInBackground(client, span);
   return span;

@@ -934,8 +934,10 @@ export const reactNativeTracingIntegration: (options?: Partial<ReactNativeTracin
 export interface ReactNativeTracingOptions {
     beforeStartSpan?: (options: StartSpanOptions) => StartSpanOptions;
     enableHTTPTimings: boolean;
+    enablePerformanceApiSpans?: boolean;
     finalTimeoutMs?: number;
     idleTimeoutMs?: number;
+    ignorePerformanceApiSpans?: Array<string | RegExp>;
     shouldCreateSpanForRequest?(this: void, url: string): boolean;
     traceFetch: boolean;
     traceXHR: boolean;

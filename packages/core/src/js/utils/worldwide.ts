@@ -39,7 +39,7 @@ export interface ReactNativeInternalGlobal extends InternalGlobal {
   nativePerformanceNow?: () => number;
   TextEncoder?: TextEncoder;
   PerformanceObserver?: PerformanceObserver;
-  performance?: { now(): number };
+  performance?: { now(): number; measure?: (name: string, ...rest: unknown[]) => unknown };
   alert?: (message: string) => void;
   __SENTRY_OPTIONS__?: ReactNativeOptions;
   SENTRY_RELEASE?: {
@@ -56,7 +56,7 @@ type TextEncoder = {
   };
 };
 
-type PerformanceEntry = { startTime: number; duration: number };
+type PerformanceEntry = { name?: string; entryType?: string; startTime: number; duration: number };
 
 type PerformanceObserver = {
   new (callback: (list: { getEntries(): ReadonlyArray<PerformanceEntry> }) => void): {

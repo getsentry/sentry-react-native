@@ -1,14 +1,18 @@
-import type { Client, Integration, Span } from '@sentry/core';
+import type { Client, Event, Integration, Span } from '@sentry/core';
 import type { AppStateStatus } from 'react-native';
 
 import { debug, spanIsSampled, spanToJSON, timestampInSeconds } from '@sentry/core';
 import { AppState } from 'react-native';
 
+import type { ReactNativeClient } from '../../client';
+import type { ReactNativeClientOptions } from '../../options';
+
 import { STALL_COUNT, STALL_LONGEST_TIME, STALL_TOTAL_TIME } from '../../measurements';
-import { observeLongTasks, supportsLongTasks } from '../../utils/longTaskObserver';
+import { observePerformanceEntries, supportsLongTasks } from '../../utils/performanceObserver';
 import { isRootSpan } from '../../utils/span';
 import { recordForegroundHistory } from '../../utils/stateHistory';
 import { setSpanMeasurement } from '../utils';
+import { INTEGRATION_NAME as APP_START_INTEGRATION_NAME } from './appStart';
 
 const INTEGRATION_NAME = 'StallTracking';
 
@@ -34,7 +38,8 @@ interface Stall {
  * as in the `JSEventLoopWatchdog` of React Native:
  * https://github.com/facebook/react-native/blob/006f5afe120c290a37cf6ff896748fbc062bf7ed/Libraries/Interaction/JSEventLoopWatchdog.js
  *
- * Only the part of a stall inside the transaction counts toward its measurements.
+ * Only the part of a stall inside the transaction counts toward its measurements. When the app start integration
+ * moves the start of a transaction back to the process start, the stalls before the first root span count too.
  */
 export const stallTrackingIntegration = ({
   minimumStallThresholdMs = 50,
@@ -49,9 +54,16 @@ export const stallTrackingIntegration = ({
   const rootSpans: Span[] = [];
   const stalls: Stall[] = [];
   let takeLongTasks: (() => void) | undefined;
+  /**
+   * Until the app start integration attaches the app start, the stalls from the process start are kept, and each
+   * ended root span keeps its stalls by span id. App start can attach to a later transaction than the first one,
+   * for example when the first one is discarded.
+   */
+  let isAppStartPending = true;
+  const appStartCandidates = new Map<string, Stall[]>();
 
   const recordStall = (startTimestamp: number, durationMs: number): void => {
-    if (durationMs < minimumStallThresholdMs || rootSpans.length === 0) {
+    if (durationMs < minimumStallThresholdMs || (rootSpans.length === 0 && !isAppStartPending)) {
       return;
     }
     stalls.push({ startTimestamp, durationMs });
@@ -107,7 +119,7 @@ export const stallTrackingIntegration = ({
     if (supportsLongTasks()) {
       // The timer pauses in the background, so the long tasks that start there do not count either.
       const inForegroundAt = recordForegroundHistory(client);
-      takeLongTasks = observeLongTasks(client, INTEGRATION_NAME, longTasks => {
+      takeLongTasks = observePerformanceEntries(client, INTEGRATION_NAME, ['longtask'], longTasks => {
         for (const { startTimestamp, durationMs } of longTasks) {
           if (inForegroundAt(startTimestamp) !== false) {
             recordStall(startTimestamp, durationMs);
@@ -121,6 +133,14 @@ export const stallTrackingIntegration = ({
 
     client.on('spanStart', _onSpanStart);
     client.on('spanEnd', _onSpanEnd);
+    (client as ReactNativeClient).on('appStartAttached', _onAppStartAttached);
+  };
+
+  const afterAllSetup = (client: Client): void => {
+    const { enableAppStartTracking } = client.getOptions() as ReactNativeClientOptions;
+    if (!enableAppStartTracking || !client.getIntegrationByName(APP_START_INTEGRATION_NAME)) {
+      isAppStartPending = false;
+    }
   };
 
   const _onSpanStart = (rootSpan: Span): void => {
@@ -161,33 +181,60 @@ export const stallTrackingIntegration = ({
 
     // The end of an idle transaction is trimmed to its last child, so only the stalls before that end count.
     const { start_timestamp: startTimestamp, timestamp: endTimestamp = timestampInSeconds() } = spanToJSON(rootSpan);
-    let stallCount = 0;
-    let totalStallTime = 0;
-    let longestStallTime = 0;
-    for (const stall of stalls) {
-      if (stall.startTimestamp < endTimestamp && stallEnd(stall) > startTimestamp) {
-        const stallTime =
-          stall.durationMs -
-          Math.max(0, startTimestamp - stall.startTimestamp) * 1000 -
-          Math.max(0, stallEnd(stall) - endTimestamp) * 1000;
-        stallCount += 1;
-        totalStallTime += stallTime;
-        longestStallTime = Math.max(longestStallTime, stallTime);
+    const { count, total, longest } = measureStalls(stalls, startTimestamp, endTimestamp);
+
+    if (isAppStartPending) {
+      appStartCandidates.set(
+        rootSpan.spanContext().spanId,
+        stalls.filter(stall => stall.startTimestamp < endTimestamp),
+      );
+      if (appStartCandidates.size > MAX_RUNNING_TRANSACTIONS) {
+        appStartCandidates.delete(appStartCandidates.keys().next().value as string);
       }
     }
 
     _removeUnusedStalls();
 
-    // The measurements cover only the stalls recorded while a root span ran. A start moved back in time,
-    // as for app start, adds time with no recorded stalls.
-    setSpanMeasurement(rootSpan, STALL_COUNT, stallCount, 'none');
-    setSpanMeasurement(rootSpan, STALL_TOTAL_TIME, totalStallTime, 'millisecond');
-    setSpanMeasurement(rootSpan, STALL_LONGEST_TIME, longestStallTime, 'millisecond');
+    setSpanMeasurement(rootSpan, STALL_COUNT, count, 'none');
+    setSpanMeasurement(rootSpan, STALL_TOTAL_TIME, total, 'millisecond');
+    setSpanMeasurement(rootSpan, STALL_LONGEST_TIME, longest, 'millisecond');
+  };
+
+  /**
+   * The app start integration moves the start of the first transaction back to the process start after the span
+   * ends, so the measurements are calculated again for the final interval of the transaction event.
+   */
+  const _onAppStartAttached = (event: Event): void => {
+    const spanId = event.contexts?.trace?.span_id;
+    const candidateStalls = spanId !== undefined ? appStartCandidates.get(spanId) : undefined;
+    isAppStartPending = false;
+    appStartCandidates.clear();
+    _removeUnusedStalls();
+
+    const { start_timestamp: startTimestamp, timestamp: endTimestamp } = event;
+    if (
+      !candidateStalls ||
+      !event.measurements?.[STALL_COUNT] ||
+      startTimestamp === undefined ||
+      endTimestamp === undefined
+    ) {
+      return;
+    }
+
+    const { count, total, longest } = measureStalls(candidateStalls, startTimestamp, endTimestamp);
+    event.measurements[STALL_COUNT] = { value: count, unit: 'none' };
+    event.measurements[STALL_TOTAL_TIME] = { value: total, unit: 'millisecond' };
+    event.measurements[STALL_LONGEST_TIME] = { value: longest, unit: 'millisecond' };
   };
 
   const _removeUnusedStalls = (): void => {
     if (rootSpans.length === 0) {
       _stopTracking();
+    }
+    if (isAppStartPending) {
+      return;
+    }
+    if (rootSpans.length === 0) {
       stalls.length = 0;
       return;
     }
@@ -224,6 +271,7 @@ export const stallTrackingIntegration = ({
   return {
     name: INTEGRATION_NAME,
     setup,
+    afterAllSetup,
 
     /** For testing only @private */
     _internalState: state,
@@ -231,3 +279,26 @@ export const stallTrackingIntegration = ({
 };
 
 const stallEnd = (stall: Stall): number => stall.startTimestamp + stall.durationMs / 1000;
+
+/** Measures the parts of the stalls inside the interval. */
+const measureStalls = (
+  stalls: Stall[],
+  startTimestamp: number,
+  endTimestamp: number,
+): { count: number; total: number; longest: number } => {
+  let count = 0;
+  let total = 0;
+  let longest = 0;
+  for (const stall of stalls) {
+    if (stall.startTimestamp < endTimestamp && stallEnd(stall) > startTimestamp) {
+      const stallTime =
+        stall.durationMs -
+        Math.max(0, startTimestamp - stall.startTimestamp) * 1000 -
+        Math.max(0, stallEnd(stall) - endTimestamp) * 1000;
+      count += 1;
+      total += stallTime;
+      longest = Math.max(longest, stallTime);
+    }
+  }
+  return { count, total, longest };
+};
