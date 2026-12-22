@@ -1,8 +1,9 @@
-import type { Event, Span } from '@sentry/core';
+import type { Client, Event, EventHint, Integration, Span } from '@sentry/core';
 
 import { getClient, startIdleSpan, startInactiveSpan, timestampInSeconds } from '@sentry/core';
 import { AppState } from 'react-native';
 
+import type { ReactNativeClient } from '../../../../src/js/client';
 import type { TestClient } from '../../../mocks/client';
 
 import { stallTrackingIntegration } from '../../../../src/js/tracing/integrations/stalltracking';
@@ -201,13 +202,111 @@ describe('stallTrackingIntegration with long tasks', () => {
     expectStalls(await sentTransaction(), { count: 0, total: 0, longest: 0 });
   });
 
-  it('does not keep the long tasks that are reported when no transaction runs', async () => {
+  it('does not keep the long tasks that are reported when no transaction runs after the first one', async () => {
     setup();
+    startInactiveSpan({ name: 'First', forceTransaction: true, startTime: at(100) }).end(at(200));
     observer().emit({ startTime: 1_500, duration: 250 });
 
     startTransaction(1_000).end(at(2_000));
+    await getClient<TestClient>()?.flush();
 
-    expectStalls(await sentTransaction(), { count: 0, total: 0, longest: 0 });
+    const screen = getClient<TestClient>()?.eventQueue.find(event => event.transaction === 'Screen');
+    expectStalls(screen, { count: 0, total: 0, longest: 0 });
+  });
+
+  describe('app start', () => {
+    const LONG_TASKS = [
+      { startTime: 200, duration: 300 },
+      { startTime: 900, duration: 200 },
+      { startTime: 1_200, duration: 100 },
+    ];
+
+    /**
+     * Moves the start of the transaction back to the process start, as the app start integration does.
+     * It attaches to the transaction named `attachTo`.
+     */
+    const fakeAppStartIntegration = (processStartMs: number, attachTo = 'Screen'): Integration => ({
+      name: 'AppStart',
+      processEvent(event: Event, _hint: EventHint, client: Client): Event {
+        if (event.transaction === attachTo) {
+          event.start_timestamp = at(processStartMs);
+          (client as ReactNativeClient).emit('appStartAttached', event);
+        }
+        return event;
+      },
+    });
+
+    const setupWithAppStart = (integrations: Integration[]): void => {
+      setupTestClient({ enableStallTracking: true, enableAppStartTracking: true, integrations });
+    };
+
+    const sentTransactionNamed = async (name: string): Promise<Event | undefined> => {
+      await getClient<TestClient>()?.flush();
+      return getClient<TestClient>()?.eventQueue.find(event => event.transaction === name);
+    };
+
+    it.each([
+      ['after', (appStart: Integration) => [stallTrackingIntegration(), appStart]],
+      ['before', (appStart: Integration) => [appStart, stallTrackingIntegration()]],
+    ])(
+      'measures the stalls from the process start when the app start integration runs %s it',
+      async (_order, integrations) => {
+        setupWithAppStart(integrations(fakeAppStartIntegration(100)));
+        observer().emit(...LONG_TASKS.slice(0, 2));
+        const transaction = startTransaction(1_000);
+        observer().takeRecords.mockReturnValueOnce(LONG_TASKS.slice(2));
+
+        transaction.end(at(2_000));
+
+        expectStalls(await sentTransaction(), { count: 3, total: 600, longest: 300 });
+      },
+    );
+
+    it('measures only the transaction without the app start', async () => {
+      setupWithAppStart([stallTrackingIntegration()]);
+      const transaction = startTransaction(1_000);
+      observer().emit(...LONG_TASKS);
+
+      transaction.end(at(2_000));
+
+      expectStalls(await sentTransaction(), { count: 2, total: 200, longest: 100 });
+    });
+
+    it('keeps the stalls before the first transaction when another transaction ends first', async () => {
+      setupWithAppStart([stallTrackingIntegration(), fakeAppStartIntegration(100)]);
+      observer().emit(...LONG_TASKS);
+      const first = startTransaction(1_000);
+      startInactiveSpan({ name: 'Other', forceTransaction: true, startTime: at(1_100) }).end(at(1_150));
+
+      first.end(at(2_000));
+
+      expectStalls(await sentTransactionNamed('Screen'), { count: 3, total: 600, longest: 300 });
+    });
+
+    it('measures the stalls from the process start when app start attaches to a later transaction', async () => {
+      setupWithAppStart([stallTrackingIntegration(), fakeAppStartIntegration(100, 'Next')]);
+      observer().emit(LONG_TASKS[0]!);
+      // The first transaction ends with no other transaction running, for example before it is discarded.
+      startInactiveSpan({ name: 'Discarded', forceTransaction: true, startTime: at(600) }).end(at(700));
+      observer().emit(LONG_TASKS[1]!);
+      const next = startInactiveSpan({ name: 'Next', forceTransaction: true, startTime: at(1_150) });
+      observer().emit(LONG_TASKS[2]!);
+
+      next.end(at(2_000));
+
+      expectStalls(await sentTransactionNamed('Next'), { count: 3, total: 600, longest: 300 });
+    });
+
+    it('stops keeping the stalls without a transaction after app start attaches', async () => {
+      setupWithAppStart([stallTrackingIntegration(), fakeAppStartIntegration(100)]);
+      startTransaction(1_000).end(at(1_100));
+      await getClient<TestClient>()?.flush();
+      observer().emit({ startTime: 1_500, duration: 250 });
+
+      startInactiveSpan({ name: 'Later', forceTransaction: true, startTime: at(1_200) }).end(at(2_000));
+
+      expectStalls(await sentTransactionNamed('Later'), { count: 0, total: 0, longest: 0 });
+    });
   });
 
   it('measures each transaction separately when transactions overlap', async () => {
