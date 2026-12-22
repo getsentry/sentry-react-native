@@ -35,6 +35,9 @@
 - Bump CLI from v4.8.0 to v4.9.0 ([#7253](https://github.com/getsentry/sentry-react-native/pull/7253))
   - [changelog](https://github.com/getsentry/toolkit/blob/main/CHANGELOG.md#490)
   - [diff](https://github.com/getsentry/toolkit/compare/cli@4.8.0...cli@4.9.0)
+- Bump Android SDK from v8.69.0 to v8.69.1 ([#7263](https://github.com/getsentry/sentry-react-native/pull/7263))
+  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8691)
+  - [diff](https://github.com/getsentry/sentry-java/compare/8.69.0...8.69.1)
 
 ## 8.40.2
 
