@@ -10,6 +10,10 @@
 
 ### Features
 
+- Add the touch latency to the `ui.action.touch` transactions of `TouchEventBoundary` on React Native 0.82 and newer with the New Architecture ([#PR_NUMBER](https://github.com/getsentry/sentry-react-native/pull/PR_NUMBER))
+  - The transaction gets the `touch_input_delay`, `touch_processing_time` and `touch_duration` measurements, and a `ui.interaction.touch` child span from the touch to the next UI update. The data comes from the Event Timing API, for taps of 16 ms or longer.
+  - The transaction now starts at the touch, not in the JS touch handler, so it can be longer than before. Adjust alerts and dashboards that use the duration of `ui.action.touch` transactions.
+  - It requires `enableUserInteractionTracing`.
 - Add the `enablePerformanceApiSpans` option to `reactNativeTracingIntegration` to add the `performance.mark()` and `performance.measure()` calls that overlap a transaction as `mark` and `measure` child spans on React Native 0.82 and newer ([#7229](https://github.com/getsentry/sentry-react-native/pull/7229))
   - The option is off by default. The spans have the origin `auto.ui.performance_api`, and the SDK skips the measures for the DevTools Performance panel, for example the measures of React in dev builds. Use `ignorePerformanceApiSpans` to drop spans by name.
 

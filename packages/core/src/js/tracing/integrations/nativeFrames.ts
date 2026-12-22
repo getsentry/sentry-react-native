@@ -7,8 +7,7 @@ import type { NativeFramesResponse } from '../../NativeRNSentry';
 import { AsyncExpiringMap } from '../../utils/AsyncExpiringMap';
 import { isRootSpan } from '../../utils/span';
 import { NATIVE } from '../../wrapper';
-import { SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API } from '../origin';
-import { isPerformanceApiSpan } from '../performanceApiSpans';
+import { isRetroactiveSpan, isRetroactiveSpanOrigin } from '../utils';
 
 /**
  * Timeout from the start of a span to fetching the associated native frames.
@@ -91,9 +90,9 @@ export const nativeFramesIntegration = (): Integration => {
   };
 
   const fetchStartFramesForSpan = (span: Span): void => {
-    // The SDK creates and ends Performance API spans with past times when their transaction ends, so frames
+    // The SDK creates and ends these spans with past times when their transaction ends, so frames
     // fetched now do not match them. Without start frames, the span end is skipped too.
-    if (!spanIsSampled(span) || isPerformanceApiSpan(span)) {
+    if (!spanIsSampled(span) || isRetroactiveSpan(span)) {
       return;
     }
 
@@ -250,10 +249,10 @@ export const nativeFramesIntegration = (): Integration => {
       // This handles idle transactions where event.timestamp is trimmed to the last child span's end time.
       debug.log(`[${INTEGRATION_NAME}] Using native frames from last child span end (spanId, ${spanId}).`);
       finalEndFrames = lastChildFrames.nativeFrames;
-    } else if (lastChildFrames && endsWithPerformanceApiSpan(event)) {
-      // A mark in the idle time moves the trimmed end to a time with no frame snapshot. The frames up to the last
+    } else if (lastChildFrames && endsWithRetroactiveSpan(event)) {
+      // A mark or a touch in the idle time moves the trimmed end to a time with no frame snapshot. The frames up to the last
       // other child are closer to the transaction than the frames at the idle end.
-      debug.log(`[${INTEGRATION_NAME}] Using native frames from last child span end before a Performance API span.`);
+      debug.log(`[${INTEGRATION_NAME}] Using native frames from last child span end before a retroactive span.`);
       finalEndFrames = lastChildFrames.nativeFrames;
     } else {
       debug.warn(
@@ -383,10 +382,10 @@ function fetchNativeFramesDelay(startTimestampSeconds: number, endTimestampSecon
   );
 }
 
-function endsWithPerformanceApiSpan(event: Event): boolean {
+function endsWithRetroactiveSpan(event: Event): boolean {
   return !!event.spans?.some(
     span =>
-      span.origin === SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API &&
+      isRetroactiveSpanOrigin(span.origin) &&
       span.timestamp !== undefined &&
       event.timestamp !== undefined &&
       isClose(span.timestamp, event.timestamp),

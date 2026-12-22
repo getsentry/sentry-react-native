@@ -9,7 +9,14 @@ import {
 } from '../../src/js/utils/performanceObserver';
 import { RN_GLOBAL_OBJ } from '../../src/js/utils/worldwide';
 
-type Entry = { name?: string; entryType?: string; startTime: number; duration: number };
+type Entry = {
+  name?: string;
+  entryType?: string;
+  startTime: number;
+  duration: number;
+  processingStart?: number;
+  processingEnd?: number;
+};
 
 class FakePerformanceObserver {
   public static supportedEntryTypes: ReadonlyArray<string> | undefined = ['mark', 'measure', 'longtask'];
@@ -136,6 +143,36 @@ describe('performanceObserver', () => {
 
       expect(observer().observe).toHaveBeenCalledWith({ type: 'mark', buffered: true });
       expect(observer().observe).toHaveBeenCalledWith({ type: 'measure', buffered: true });
+    });
+
+    it('passes the duration threshold to the observer', () => {
+      observePerformanceEntries(client, 'Test', ['event'], jest.fn(), { durationThreshold: 16 });
+
+      expect(observer().observe).toHaveBeenCalledWith({ type: 'event', buffered: true, durationThreshold: 16 });
+    });
+
+    it('converts the processing times of event entries to the SDK clock', () => {
+      const onEntries = jest.fn();
+      observePerformanceEntries(client, 'Test', ['event'], onEntries);
+
+      observer().emit({
+        name: 'touchstart',
+        entryType: 'event',
+        startTime: PERFORMANCE_NOW_MS - 2_000,
+        duration: 150,
+        processingStart: PERFORMANCE_NOW_MS - 1_900,
+        processingEnd: PERFORMANCE_NOW_MS - 1_850,
+      });
+
+      expect(onEntries).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            processingStart: expect.closeTo(timestampInSeconds() - 1.9, 6),
+            processingEnd: expect.closeTo(timestampInSeconds() - 1.85, 6),
+          }),
+        ],
+        false,
+      );
     });
 
     it('converts the delivered entries to the SDK clock', () => {

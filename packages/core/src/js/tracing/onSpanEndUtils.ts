@@ -5,7 +5,7 @@ import { debug, getSpanDescendants, SPAN_STATUS_ERROR, spanToJSON, timestampInSe
 import { AppState, Platform } from 'react-native';
 
 import { isRootSpan, isSentrySpan } from '../utils/span';
-import { isPerformanceApiSpan } from './performanceApiSpans';
+import { isRetroactiveSpan } from './utils';
 
 /**
  * Attribute used to mark root spans whose corresponding transaction event
@@ -108,7 +108,7 @@ function getMeaningfulChildSpans(span: Span): Span[] {
       spanToJSON(child).op !== 'ui.load.initial_display' &&
       spanToJSON(child).op !== 'navigation.processing' &&
       // The SDK adds these spans before the span ends, so they do not make a span worth sending.
-      !isPerformanceApiSpan(child),
+      !isRetroactiveSpan(child),
   );
 }
 
@@ -223,7 +223,7 @@ export const onlySampleIfChildSpans = (client: Client, span: Span): void => {
     }
     unsubscribe();
 
-    const children = getSpanDescendants(span).filter(child => !isPerformanceApiSpan(child));
+    const children = getSpanDescendants(span).filter(child => !isRetroactiveSpan(child));
 
     if (children.length <= 1) {
       // Span always has at lest one child, itself

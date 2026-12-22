@@ -5,6 +5,7 @@ import {
   Button as NativeButton,
   View,
   ButtonProps,
+  Pressable,
   StyleSheet,
 } from 'react-native';
 
@@ -97,6 +98,18 @@ const PerformanceScreen = (props: Props) => {
             performance.measure('sample-work', 'sample-work-start');
           }}
         />
+        <Pressable
+          sentry-label="slow-touch-handler"
+          style={styles.slowTouch}
+          onPressIn={() => {
+            const start = Date.now();
+            while (Date.now() - start < 100) {
+              // busy wait to give the touch a processing time
+            }
+          }}>
+          <Text style={styles.slowTouchText}>Slow touch handler</Text>
+        </Pressable>
+        <View style={styles.buttonSpacer} />
         <Button
           title="Redux Example"
           onPress={() => {
@@ -145,6 +158,14 @@ const styles = StyleSheet.create({
   },
   buttonSpacer: {
     marginBottom: 8,
+  },
+  slowTouch: {
+    backgroundColor: '#6C5FC7',
+    padding: 10,
+  },
+  slowTouchText: {
+    color: 'white',
+    textAlign: 'center',
   },
   spacer: {
     height: 1,

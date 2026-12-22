@@ -56,12 +56,19 @@ type TextEncoder = {
   };
 };
 
-type PerformanceEntry = { name?: string; entryType?: string; startTime: number; duration: number };
+export type RawPerformanceEntry = {
+  name?: string;
+  entryType?: string;
+  startTime: number;
+  duration: number;
+  processingStart?: number;
+  processingEnd?: number;
+};
 
 type PerformanceObserver = {
-  new (callback: (list: { getEntries(): ReadonlyArray<PerformanceEntry> }) => void): {
-    observe(options: { type: string; buffered?: boolean }): void;
-    takeRecords(): ReadonlyArray<PerformanceEntry>;
+  new (callback: (list: { getEntries(): ReadonlyArray<RawPerformanceEntry> }) => void): {
+    observe(options: { type: string; buffered?: boolean; durationThreshold?: number }): void;
+    takeRecords(): ReadonlyArray<RawPerformanceEntry>;
     disconnect(): void;
   };
   supportedEntryTypes?: ReadonlyArray<string>;

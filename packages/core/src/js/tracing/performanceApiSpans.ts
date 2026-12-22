@@ -16,7 +16,7 @@ import type { ReactNativeClient } from '../client';
 import { observePerformanceEntries, supportsEntryTypes } from '../utils/performanceObserver';
 import { RN_GLOBAL_OBJ } from '../utils/worldwide';
 import { SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API } from './origin';
-import { BEFORE_IDLE_SPAN_END_HOOK, createSpanJSON } from './utils';
+import { BEFORE_IDLE_SPAN_END_HOOK, createSpanJSON, isRetroactiveSpan } from './utils';
 
 const LOG_PREFIX = 'ReactNativeTracing';
 const ENTRY_TYPES = ['mark', 'measure'];
@@ -34,13 +34,6 @@ interface UserTimingEntry {
   startTimestamp: number;
   /** In seconds, on the SDK clock. */
   endTimestamp: number;
-}
-
-/**
- * Checks if the span is a `mark` or `measure` span of the Performance API.
- */
-export function isPerformanceApiSpan(span: Span): boolean {
-  return spanToJSON(span).origin === SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API;
 }
 
 /**
@@ -167,14 +160,14 @@ export function observePerformanceApiSpans(
 }
 
 /**
- * Returns the latest end of the finished children of the span that are not Performance API spans,
+ * Returns the latest end of the finished children of the span that the SDK did not create with past times,
  * or the start of the span when it has none.
  */
 function lastChildEnd(span: Span): number {
   let latest = spanToJSON(span).start_timestamp;
   for (const child of getSpanDescendants(span)) {
     const { timestamp } = spanToJSON(child);
-    if (child !== span && timestamp !== undefined && !isPerformanceApiSpan(child)) {
+    if (child !== span && timestamp !== undefined && !isRetroactiveSpan(child)) {
       latest = Math.max(latest, timestamp);
     }
   }
