@@ -8,6 +8,23 @@
 
 ## Unreleased
 
+### Features
+
+- Add the `enablePerformanceApiSpans` option to `reactNativeTracingIntegration` to add the `performance.mark()` and `performance.measure()` calls that overlap a transaction as `mark` and `measure` child spans on React Native 0.82 and newer ([#7229](https://github.com/getsentry/sentry-react-native/pull/7229))
+  - The option is off by default. The spans have the origin `auto.ui.performance_api`, and the SDK skips the measures for the DevTools Performance panel, for example the measures of React in dev builds. Use `ignorePerformanceApiSpans` to drop spans by name.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    integrations: [
+      Sentry.reactNativeTracingIntegration({
+        enablePerformanceApiSpans: true,
+        ignorePerformanceApiSpans: ['myMark', /^lib:/],
+      }),
+    ],
+  });
+  ```
+
 ### Fixes
 
 - Fix `pod install` failing on React Native 0.89.1 when React Native builds from source without `use_frameworks!` ([#7243](https://github.com/getsentry/sentry-react-native/pull/7243))

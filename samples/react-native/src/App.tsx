@@ -95,6 +95,7 @@ Sentry.init({
       Sentry.reactNativeTracingIntegration({
         // The time to wait in ms until the transaction will be finished, For testing, default is 1000 ms
         idleTimeoutMs: 5_000,
+        enablePerformanceApiSpans: true,
       }),
       Sentry.httpClientIntegration({
         // These options are effective only in JS.
