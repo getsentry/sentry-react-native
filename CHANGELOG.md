@@ -25,6 +25,16 @@
   });
   ```
 
+- Add the `webViewTracing` option to connect every `react-native-webview` `<WebView>` on the allowed hosts to the app's trace without `sentryWebViewProps` ([#7239](https://github.com/getsentry/sentry-react-native/pull/7239))
+  - It needs Sentry's Metro config (`withSentryConfig` or `getSentryExpoConfig`) and works the same on Android and iOS, with no native setup. Restart Metro after upgrading. To keep `react-native-webview` unwrapped, set `includeWebViewTracing: false` in the Metro config.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    webViewTracing: { allowedHosts: ['example.com'] },
+  });
+  ```
+
 ### Fixes
 
 - Fix `pod install` failing on React Native 0.89.1 when React Native builds from source without `use_frameworks!` ([#7243](https://github.com/getsentry/sentry-react-native/pull/7243))

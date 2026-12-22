@@ -30,6 +30,16 @@ final class RNSentryStartTests: XCTestCase {
         assertReactDefaults(actualOptions)
     }
 
+    func testCreateOptionsDoesNotEnableNativeWebViewTracing() throws {
+        // `webViewTracing` is applied in JS, so Cocoa's automatic WebView propagation stays off.
+        let options = try RNSentryStart.createOptions(with: [
+            "dsn": "https://abcd@efgh.ingest.sentry.io/123456",
+            "webViewTracing": ["allowedHosts": ["example.com"]]
+        ])
+
+        XCTAssertNil(options.webViewTracing)
+    }
+
     func testCreateOptionsSetsMetricKitHangReportingMode() throws {
         let options = try RNSentryStart.createOptions(with: [
             "dsn": "https://abcd@efgh.ingest.sentry.io/123456",

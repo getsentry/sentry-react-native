@@ -365,6 +365,9 @@ export const NATIVE: SentryNativeWrapper = {
       enableJsHangTracking,
       jsHangTimeoutInterval,
       attachJsHangFlamegraph,
+      // Applied in JS by the WebView wrapper. Passing it on would also turn on the native SDKs'
+      // automatic WebView propagation, which then injects a second script into the same pages.
+      webViewTracing,
       ...remainingOptions
     } = options;
     /* oxlint-enable typescript-eslint(no-unused-vars) */
