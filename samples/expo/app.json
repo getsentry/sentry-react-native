@@ -2,7 +2,6 @@
   "expo": {
     "name": "sentry-react-native-expo-sample",
     "slug": "sentry-react-native-expo-sample",
-    "jsEngine": "hermes",
     "scheme": "sentry-expo-sample",
     "version": "8.40.2",
     "orientation": "portrait",
@@ -90,7 +89,8 @@
         }
       ],
       "expo-web-browser",
-      "./plugins/withIosSceneLifecycle"
+      "./plugins/withIosSceneLifecycle",
+      "expo-status-bar"
     ],
     "extra": {
       "router": {
