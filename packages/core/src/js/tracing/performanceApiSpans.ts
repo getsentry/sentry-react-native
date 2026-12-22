@@ -16,7 +16,7 @@ import type { ReactNativeClient } from '../client';
 import { observePerformanceEntries, supportsEntryTypes } from '../utils/performanceObserver';
 import { RN_GLOBAL_OBJ } from '../utils/worldwide';
 import { SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API } from './origin';
-import { createSpanJSON } from './utils';
+import { BEFORE_IDLE_SPAN_END_HOOK, createSpanJSON } from './utils';
 
 const LOG_PREFIX = 'ReactNativeTracing';
 const ENTRY_TYPES = ['mark', 'measure'];
@@ -100,10 +100,15 @@ export function observePerformanceApiSpans(
       devToolsMeasures.set(name, (devToolsMeasures.get(name) ?? 0) + 1);
     };
     devToolsMeasureListeners.add(countDevToolsMeasure);
-    client.on('close', () => devToolsMeasureListeners.delete(countDevToolsMeasure));
+    client.on('close', () => {
+      devToolsMeasureListeners.delete(countDevToolsMeasure);
+      if (devToolsMeasureListeners.size === 0) {
+        unwrapMeasure();
+      }
+    });
   }
 
-  (client as ReactNativeClient).on('beforeIdleSpanEnd', (idleSpan: Span) => {
+  (client as ReactNativeClient).on(BEFORE_IDLE_SPAN_END_HOOK, (idleSpan: Span) => {
     if (!idleSpan.isRecording()) {
       return;
     }
@@ -210,5 +215,20 @@ function wrapMeasure(): boolean {
   } catch (error) {
     debug.warn(`[${LOG_PREFIX}] Failed to wrap performance.measure(), the spans include the DevTools measures.`, error);
     return false;
+  }
+}
+
+/**
+ * Puts back the original `performance.measure()` if the SDK wrapper is still in place.
+ */
+function unwrapMeasure(): void {
+  const { performance } = RN_GLOBAL_OBJ;
+  try {
+    const original = performance?.measure && getOriginalFunction(performance.measure);
+    if (performance && original) {
+      performance.measure = original as typeof performance.measure;
+    }
+  } catch (error) {
+    debug.warn(`[${LOG_PREFIX}] Failed to unwrap performance.measure().`, error);
   }
 }

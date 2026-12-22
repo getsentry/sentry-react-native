@@ -29,6 +29,9 @@ import { RN_GLOBAL_OBJ } from '../utils/worldwide';
 export const defaultTransactionSource: TransactionSource = 'component';
 export const customTransactionSource: TransactionSource = 'custom';
 
+/** The client hook that an idle span emits before it ends and trims its end to its last child. */
+export const BEFORE_IDLE_SPAN_END_HOOK = 'beforeIdleSpanEnd';
+
 const timeOriginMilliseconds = Date.now();
 
 /**

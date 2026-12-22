@@ -352,4 +352,15 @@ describe('Performance API spans', () => {
 
     expect(observer().disconnect).toHaveBeenCalledTimes(1);
   });
+
+  it('puts back the original performance.measure() when the client closes', async () => {
+    const measureFn = jest.fn();
+    RN_GLOBAL_OBJ.performance!.measure = measureFn;
+    setup();
+    expect(getOriginalFunction(RN_GLOBAL_OBJ.performance!.measure)).toBe(measureFn);
+
+    await getClient()?.close();
+
+    expect(RN_GLOBAL_OBJ.performance?.measure).toBe(measureFn);
+  });
 });
