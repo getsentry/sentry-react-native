@@ -66,7 +66,7 @@ Pod::Spec.new do |s|
     'DEFINES_MODULE' => 'YES'
   }
 
-  sentry_cocoa_version = '9.37.1'
+  sentry_cocoa_version = '9.38.0'
 
   # Consume sentry-cocoa as a prebuilt `Sentry.xcframework` by default.
   #
