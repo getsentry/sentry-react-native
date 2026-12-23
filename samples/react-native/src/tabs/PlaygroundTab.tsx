@@ -101,6 +101,14 @@ export default function getPlaygroundTab() {
                   />
                   <Separator />
                   <Button
+                    testID="webview-automatic-example-button"
+                    title="Webview Automatic Example"
+                    onPress={() => {
+                      props.navigation.navigate('WebviewAutomatic');
+                    }}
+                  />
+                  <Separator />
+                  <Button
                     title="Playground Integration"
                     onPress={() => {
                       props.navigation.navigate('BundledPlayground');

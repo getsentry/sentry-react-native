@@ -756,6 +756,27 @@ describe('App Start Integration', () => {
       );
     });
 
+    it('Emits appStartAttached with the event after it moves the start to the app start', async () => {
+      const [, appStartTimeMilliseconds] = mockAppStart({ cold: true });
+      const client = new TestClient({ ...getDefaultTestClientOptions(), enableAppStartTracking: true });
+      const integration = appStartIntegration();
+      integration.setup(client);
+      integration.afterAllSetup(client);
+      const event = getMinimalTransactionEvent();
+      (integration as AppStartIntegrationTest).setFirstStartedActiveRootSpanId(event.contexts?.trace?.span_id);
+      const startTimestamps: Array<number | undefined> = [];
+      client.on(
+        'appStartAttached' as never,
+        ((attachedEvent: Event) => {
+          startTimestamps.push(attachedEvent.start_timestamp);
+        }) as never,
+      );
+
+      await integration.processEvent(event, {}, client);
+
+      expect(startTimestamps).toEqual([appStartTimeMilliseconds / 1000]);
+    });
+
     it('Adds Warm App Start Span to Active Span', async () => {
       const [timeOriginMilliseconds, appStartTimeMilliseconds] = mockAppStart({ cold: false });
 

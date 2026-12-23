@@ -6,7 +6,34 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
-## Unreleased
+## 8.41.0
+
+### Features
+
+- Add the `enablePerformanceApiSpans` option to `reactNativeTracingIntegration` to add the `performance.mark()` and `performance.measure()` calls that overlap a transaction as `mark` and `measure` child spans on React Native 0.82 and newer ([#7229](https://github.com/getsentry/sentry-react-native/pull/7229))
+  - The option is off by default. The spans have the origin `auto.ui.performance_api`, and the SDK skips the measures for the DevTools Performance panel, for example the measures of React in dev builds. Use `ignorePerformanceApiSpans` to drop spans by name.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    integrations: [
+      Sentry.reactNativeTracingIntegration({
+        enablePerformanceApiSpans: true,
+        ignorePerformanceApiSpans: ['myMark', /^lib:/],
+      }),
+    ],
+  });
+  ```
+
+- Add the `webViewTracing` option to connect every `react-native-webview` `<WebView>` on the allowed hosts to the app's trace without `sentryWebViewProps` ([#7239](https://github.com/getsentry/sentry-react-native/pull/7239))
+  - It needs Sentry's Metro config (`withSentryConfig` or `getSentryExpoConfig`) and works the same on Android and iOS, with no native setup. Restart Metro after upgrading. To keep `react-native-webview` unwrapped, set `includeWebViewTracing: false` in the Metro config.
+
+  ```js
+  Sentry.init({
+    dsn: '__DSN__',
+    webViewTracing: { allowedHosts: ['example.com'] },
+  });
+  ```
 
 ### Fixes
 
@@ -20,6 +47,12 @@
 - Bump CLI from v4.8.0 to v4.9.0 ([#7253](https://github.com/getsentry/sentry-react-native/pull/7253))
   - [changelog](https://github.com/getsentry/toolkit/blob/main/CHANGELOG.md#490)
   - [diff](https://github.com/getsentry/toolkit/compare/cli@4.8.0...cli@4.9.0)
+- Bump Android SDK from v8.69.0 to v8.69.1 ([#7263](https://github.com/getsentry/sentry-react-native/pull/7263))
+  - [changelog](https://github.com/getsentry/sentry-java/blob/main/CHANGELOG.md#8691)
+  - [diff](https://github.com/getsentry/sentry-java/compare/8.69.0...8.69.1)
+- Bump Cocoa SDK from v9.37.1 to v9.38.0 ([#7268](https://github.com/getsentry/sentry-react-native/pull/7268))
+  - [changelog](https://github.com/getsentry/sentry-cocoa/blob/main/CHANGELOG.md#9380)
+  - [diff](https://github.com/getsentry/sentry-cocoa/compare/9.37.1...9.38.0)
 
 ## 8.40.2
 
@@ -62,6 +95,7 @@
 
 ### Fixes
 
+- Count the stalls before the first navigation in the `stall_count`, `stall_total_time` and `stall_longest_time` measurements of the app start transaction ([#7246](https://github.com/getsentry/sentry-react-native/pull/7246))
 - Fix LogBox showing Sentry's `console.js` as the source of `console.error` calls instead of your code ([#7222](https://github.com/getsentry/sentry-react-native/pull/7222))
 - In Expo apps without `expo-updates`, fix native Android crashes being lost or only sent on a later launch, and report them as `fatal` instead of `error` ([#7212](https://github.com/getsentry/sentry-react-native/pull/7212))
 - On React Native < 0.80, fix missing `http.client` spans and `sentry-trace`/`baggage` headers for requests with a query string ([#27376](https://github.com/getsentry/sentry-javascript/pull/27376))

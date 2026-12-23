@@ -20,14 +20,14 @@ import {
 
 import type { ReactNativeClient } from '../client';
 import type { ReactNativeClientOptions } from '../options';
-import type { LongTaskEntry } from '../utils/longTaskObserver';
+import type { ObservedEntry } from '../utils/performanceObserver';
 import type { Change } from '../utils/stateHistory';
 
 import { INTEGRATION_NAME as APP_START_INTEGRATION_NAME } from '../tracing/integrations/appStart';
 import { getCurrentReactNativeTracingIntegration } from '../tracing/reactnativetracing';
 import { defaultIdleOptions, SPAN_THREAD_ID, SPAN_THREAD_NAME, SPAN_THREAD_NAME_JAVASCRIPT } from '../tracing/span';
 import { createSpanJSON } from '../tracing/utils';
-import { observeLongTasks, supportsLongTasks } from '../utils/longTaskObserver';
+import { observePerformanceEntries, supportsLongTasks } from '../utils/performanceObserver';
 import { isRootSpan } from '../utils/span';
 import { pushToHistory, recordForegroundHistory, valueAt } from '../utils/stateHistory';
 
@@ -172,7 +172,7 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
 
       metricReporter = reportMetrics ? createMetricReporter(client, routes, inForegroundAt) : undefined;
 
-      const record = (entries: LongTaskEntry[], openRootSpan?: Span): void => {
+      const record = (entries: ObservedEntry[], openRootSpan?: Span): void => {
         for (const { startTimestamp, startDateTimestamp, durationMs } of entries) {
           if (
             captureThresholdMs !== undefined &&
@@ -219,7 +219,7 @@ export const longTaskIntegration = (options: LongTaskOptions = {}): Integration 
         }
       };
 
-      const readPending = observeLongTasks(client, INTEGRATION_NAME, (entries, pending) =>
+      const readPending = observePerformanceEntries(client, INTEGRATION_NAME, ['longtask'], (entries, pending) =>
         record(entries, pending ? undefined : getOpenRootSpan()),
       );
       if (reportSpans) {

@@ -15,6 +15,7 @@ import {
   withSentryFramesCollapsed,
   withSentryConfig,
   withSentryResolver,
+  withSentryWebViewResolver,
 } from '../../src/js/tools/metroconfig';
 import {
   SENTRY_BABEL_TRANSFORMER_OPTIONS,
@@ -761,6 +762,194 @@ describe('metroconfig', () => {
       }
     });
   });
+  describe('withSentryWebViewResolver', () => {
+    const APP_ORIGIN = '/project/src/screens/Store.tsx';
+    const SHIM_ORIGIN = '/project/node_modules/@sentry/react-native/dist/js/tracing/reactNativeWebViewShim.js';
+
+    let originalResolverMock: jest.Mock;
+    // @ts-expect-error Can't see type CustomResolutionContext
+    let contextMock: CustomResolutionContext;
+    let config: MetroConfig;
+
+    beforeEach(() => {
+      originalResolverMock = jest.fn().mockReturnValue({ type: 'sourceFile', filePath: '/resolved' });
+      contextMock = {
+        resolveRequest: jest.fn(),
+        originModulePath: APP_ORIGIN,
+      };
+      config = {
+        projectRoot: '/project',
+        resolver: {
+          resolveRequest: originalResolverMock,
+        },
+      };
+    });
+
+    test.each(['android', 'ios'])('resolves react-native-webview to the Sentry shim on %s', platform => {
+      const modifiedConfig = withSentryWebViewResolver(config);
+
+      const result = modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview', platform);
+
+      expect(result).toEqual({
+        type: 'sourceFile',
+        filePath: expect.stringMatching(/[\\/]tracing[\\/]reactNativeWebViewShim\.js$/),
+      });
+      // Redirected only after the importer and the project root resolve the same copy.
+      expect(originalResolverMock).toHaveBeenCalledWith(contextMock, 'react-native-webview', platform);
+      expect(originalResolverMock).toHaveBeenCalledWith(
+        expect.objectContaining({ originModulePath: path.join('/project', 'package.json') }),
+        'react-native-webview',
+        platform,
+      );
+    });
+
+    test.each(['web', null])('keeps react-native-webview on platform %s', platform => {
+      const modifiedConfig = withSentryWebViewResolver(config);
+
+      modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview', platform);
+
+      expect(originalResolverMock).toHaveBeenCalledWith(contextMock, 'react-native-webview', platform);
+    });
+
+    test("resolves the shim's own import of react-native-webview from the project root", () => {
+      const modifiedConfig = withSentryWebViewResolver(config);
+      const shimContext = { ...contextMock, originModulePath: SHIM_ORIGIN };
+
+      const result = modifiedConfig.resolver?.resolveRequest?.(shimContext, 'react-native-webview', 'ios');
+
+      expect(result).toEqual({ type: 'sourceFile', filePath: '/resolved' });
+      expect(originalResolverMock).toHaveBeenCalledWith(
+        expect.objectContaining({ originModulePath: path.join('/project', 'package.json') }),
+        'react-native-webview',
+        'ios',
+      );
+    });
+
+    test('uses the default resolver when no custom resolver is set', () => {
+      const defaultResolver = jest.fn().mockReturnValue({ type: 'sourceFile', filePath: '/real-webview' });
+      const modifiedConfig = withSentryWebViewResolver({ projectRoot: '/project' });
+      const shimContext = { ...contextMock, resolveRequest: defaultResolver, originModulePath: SHIM_ORIGIN };
+
+      const result = modifiedConfig.resolver?.resolveRequest?.(shimContext, 'react-native-webview', 'android');
+
+      expect(result).toEqual({ type: 'sourceFile', filePath: '/real-webview' });
+      expect(defaultResolver).toHaveBeenCalledWith(
+        expect.objectContaining({ originModulePath: path.join('/project', 'package.json') }),
+        'react-native-webview',
+        'android',
+      );
+    });
+
+    test('keeps subpath imports of react-native-webview', () => {
+      const modifiedConfig = withSentryWebViewResolver(config);
+
+      modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview/lib/WebViewTypes', 'ios');
+
+      expect(originalResolverMock).toHaveBeenCalledWith(contextMock, 'react-native-webview/lib/WebViewTypes', 'ios');
+    });
+
+    test('keeps other modules', () => {
+      const modifiedConfig = withSentryWebViewResolver(config);
+
+      modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native', 'android');
+
+      expect(originalResolverMock).toHaveBeenCalledWith(contextMock, 'react-native', 'android');
+    });
+
+    describe('when react-native-webview does not resolve to the project root copy', () => {
+      const ROOT_COPY = '/project/node_modules/react-native-webview/index.js';
+      const NESTED_COPY = '/project/node_modules/ui/node_modules/react-native-webview/index.js';
+      const isProjectRoot = (context: { originModulePath?: string }) =>
+        context.originModulePath === path.join('/project', 'package.json');
+
+      test('throws the resolution error unchanged when react-native-webview is not installed', () => {
+        // E.g. a library's optional `try { require('react-native-webview') } catch {}`.
+        const notFound = new Error('Unable to resolve module react-native-webview');
+        originalResolverMock.mockImplementation(() => {
+          throw notFound;
+        });
+        const modifiedConfig = withSentryWebViewResolver(config);
+
+        expect(() => modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview', 'android')).toThrow(
+          notFound,
+        );
+      });
+
+      test('keeps a nested copy when the project root does not resolve react-native-webview', () => {
+        originalResolverMock.mockImplementation((context: { originModulePath?: string }) => {
+          if (isProjectRoot(context)) {
+            throw new Error('Unable to resolve module react-native-webview');
+          }
+          return { type: 'sourceFile', filePath: NESTED_COPY };
+        });
+        const modifiedConfig = withSentryWebViewResolver(config);
+
+        const result = modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview', 'ios');
+
+        expect(result).toEqual({ type: 'sourceFile', filePath: NESTED_COPY });
+      });
+
+      test('keeps the importer copy when it differs from the project root copy', () => {
+        originalResolverMock.mockImplementation((context: { originModulePath?: string }) => ({
+          type: 'sourceFile',
+          filePath: isProjectRoot(context) ? ROOT_COPY : NESTED_COPY,
+        }));
+        const modifiedConfig = withSentryWebViewResolver(config);
+
+        const result = modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview', 'android');
+
+        expect(result).toEqual({ type: 'sourceFile', filePath: NESTED_COPY });
+      });
+
+      test('resolves react-native-webview from the project root once per platform', () => {
+        originalResolverMock.mockReturnValue({ type: 'sourceFile', filePath: ROOT_COPY });
+        const modifiedConfig = withSentryWebViewResolver(config);
+
+        modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview', 'android');
+        modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview', 'android');
+        modifiedConfig.resolver?.resolveRequest?.(contextMock, 'react-native-webview', 'ios');
+
+        const projectRootCalls = originalResolverMock.mock.calls.filter(([context]) => isProjectRoot(context));
+        expect(projectRootCalls.map(([, , platform]) => platform)).toEqual(['android', 'ios']);
+      });
+    });
+
+    describe.each([
+      [
+        'withSentryConfig',
+        (options: { includeWebViewTracing?: boolean }) =>
+          withSentryConfig(config, { ...options, enableSourceContextInDevelopment: false, optionsFile: false }),
+      ],
+      [
+        'getSentryExpoConfig',
+        (options: { includeWebViewTracing?: boolean }) =>
+          getSentryExpoConfig('/project', {
+            ...options,
+            injectReleaseForWeb: false,
+            enableSourceContextInDevelopment: false,
+            optionsFile: false,
+            getDefaultConfig: jest.fn().mockReturnValue(config),
+          }),
+      ],
+    ])('%s', (_name, buildConfig) => {
+      test('resolves react-native-webview to the Sentry shim by default', () => {
+        const result = buildConfig({}).resolver?.resolveRequest?.(contextMock, 'react-native-webview', 'ios');
+
+        expect((result as { filePath: string }).filePath).toMatch(/reactNativeWebViewShim\.js$/);
+      });
+
+      test('keeps react-native-webview when includeWebViewTracing is false', () => {
+        const result = buildConfig({ includeWebViewTracing: false }).resolver?.resolveRequest?.(
+          contextMock,
+          'react-native-webview',
+          'ios',
+        );
+
+        expect(result).toEqual({ type: 'sourceFile', filePath: '/resolved' });
+      });
+    });
+  });
+
   describe('withSentryExcludeServerOnlyResolver', () => {
     const SENTRY_CORE_ORIGIN = '/project/node_modules/@sentry/core/build/esm/index.js';
 

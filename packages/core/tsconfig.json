@@ -8,6 +8,7 @@
     "src/js/**/*.web.ts",
     "src/js/**/*.web.tsx",
     "src/js/*.tsx",
+    "src/js/tracing/reactNativeWebViewShim.ts",
     "test/**/*.ts",
     "test/**/*.tsx",
     "typings/*.d.ts",

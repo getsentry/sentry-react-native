@@ -87,6 +87,17 @@ const PerformanceScreen = (props: Props) => {
           }}
         />
         <Button
+          title="Performance API mark and measure"
+          onPress={() => {
+            performance.mark('sample-work-start');
+            const start = Date.now();
+            while (Date.now() - start < 30) {
+              // busy wait to give the measure a duration
+            }
+            performance.measure('sample-work', 'sample-work-start');
+          }}
+        />
+        <Button
           title="Redux Example"
           onPress={() => {
             props.navigation.navigate('Redux');

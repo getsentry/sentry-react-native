@@ -19,7 +19,7 @@ const BASE_URL = `https://${ALLOWED_HOST}/`;
 // same JS SDK version. The page also reads the injected `sentry-trace` meta tag and
 // posts it back to React Native, so the connection stays observable on-device even
 // offline, when the CDN script can't load.
-function buildDemoPage(dsn: string): string {
+export function buildDemoPage(dsn: string): string {
   return `<!doctype html>
 <html>
   <head>

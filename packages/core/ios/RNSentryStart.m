@@ -84,6 +84,11 @@ static void (^nativeConfigureOptions)(SentryOptions *options);
 {
     NSMutableDictionary *mutableOptions = [options mutableCopy];
 
+    // `webViewTracing` is applied in JS by the WebView wrapper of the Metro config. Cocoa would
+    // otherwise turn on its own automatic WebView propagation, which injects a second script into
+    // the same pages. Also covers native init from `sentry.options.json`.
+    [mutableOptions removeObjectForKey:@"webViewTracing"];
+
 #if SENTRY_TARGET_REPLAY_SUPPORTED
     [RNSentryReplay updateOptions:mutableOptions];
 #endif
