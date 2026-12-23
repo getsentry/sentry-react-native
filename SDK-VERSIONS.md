@@ -12,6 +12,7 @@ To manually update the table with the current version, run `./scripts/update-sdk
 
 | React Native SDK | Android SDK | Cocoa SDK | JavaScript SDK |
 | ---------------- | ----------- | --------- | -------------- |
+| [8.41.0](https://github.com/getsentry/sentry-react-native/releases/tag/8.41.0) | [8.69.1](https://github.com/getsentry/sentry-java/releases/tag/8.69.1) | [9.38.0](https://github.com/getsentry/sentry-cocoa/releases/tag/9.38.0) | [10.78.2](https://github.com/getsentry/sentry-javascript/releases/tag/10.78.2) |
 | [8.40.2](https://github.com/getsentry/sentry-react-native/releases/tag/8.40.2) | [8.69.0](https://github.com/getsentry/sentry-java/releases/tag/8.69.0) | [9.37.1](https://github.com/getsentry/sentry-cocoa/releases/tag/9.37.1) | [10.78.2](https://github.com/getsentry/sentry-javascript/releases/tag/10.78.2) |
 | [8.40.1](https://github.com/getsentry/sentry-react-native/releases/tag/8.40.1) | [8.69.0](https://github.com/getsentry/sentry-java/releases/tag/8.69.0) | [9.37.0](https://github.com/getsentry/sentry-cocoa/releases/tag/9.37.0) | [10.78.2](https://github.com/getsentry/sentry-javascript/releases/tag/10.78.2) |
 | [8.40.0](https://github.com/getsentry/sentry-react-native/releases/tag/8.40.0) | [8.69.0](https://github.com/getsentry/sentry-java/releases/tag/8.69.0) | [9.37.0](https://github.com/getsentry/sentry-cocoa/releases/tag/9.37.0) | [10.78.1](https://github.com/getsentry/sentry-javascript/releases/tag/10.78.1) |
