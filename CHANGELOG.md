@@ -6,6 +6,12 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
+## Unreleased
+
+### Fixes
+
+- Fix fatal JS errors reaching React Native's error handler late, or not at all, when Sentry fails to process or capture them ([#7261](https://github.com/getsentry/sentry-react-native/pull/7261))
+
 ## 8.41.0
 
 ### Features
@@ -39,8 +45,6 @@
 
 - Fix `pod install` failing on React Native 0.89.1 when React Native builds from source without `use_frameworks!` ([#7243](https://github.com/getsentry/sentry-react-native/pull/7243))
 - Mark Android JS hard crashes in release builds as crashes in the offline cache, so `crashedLastRun()` returns `true` on the next launch and startup crashes are sent first ([#7252](https://github.com/getsentry/sentry-react-native/pull/7252))
-- Fix fatal JS errors reaching React Native up to 33 s late when Sentry cannot finish processing the event ([#7261](https://github.com/getsentry/sentry-react-native/pull/7261))
-- Report a fatal JS error to React Native when Sentry fails to capture it ([#7261](https://github.com/getsentry/sentry-react-native/pull/7261))
 
 ### Dependencies
 
