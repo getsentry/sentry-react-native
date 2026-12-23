@@ -25,12 +25,30 @@ import {
 } from '@sentry/core';
 
 import { RN_GLOBAL_OBJ } from '../utils/worldwide';
+import { SPAN_ORIGIN_AUTO_UI_EVENT_TIMING, SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API } from './origin';
 
 export const defaultTransactionSource: TransactionSource = 'component';
 export const customTransactionSource: TransactionSource = 'custom';
 
 /** The client hook that an idle span emits before it ends and trims its end to its last child. */
 export const BEFORE_IDLE_SPAN_END_HOOK = 'beforeIdleSpanEnd';
+
+const RETROACTIVE_SPAN_ORIGINS = [SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API, SPAN_ORIGIN_AUTO_UI_EVENT_TIMING];
+
+/**
+ * Checks if the SDK creates the spans of the origin with past times, when their idle transaction ends or later.
+ * These spans do not make a transaction worth sending, and frames fetched for them are not accurate.
+ */
+export function isRetroactiveSpanOrigin(origin: string | undefined): boolean {
+  return origin !== undefined && RETROACTIVE_SPAN_ORIGINS.includes(origin);
+}
+
+/**
+ * Checks if the SDK created the span with past times. See `isRetroactiveSpanOrigin`.
+ */
+export function isRetroactiveSpan(span: Span): boolean {
+  return isRetroactiveSpanOrigin(spanToJSON(span).origin);
+}
 
 const timeOriginMilliseconds = Date.now();
 

@@ -3,11 +3,14 @@ import type { Client, Event, EventHint, Integration, StartSpanOptions } from '@s
 import { instrumentOutgoingRequests } from '@sentry/browser';
 import { debug, getClient } from '@sentry/core';
 
+import type { ReactNativeClientOptions } from '../options';
+
 import { isExpoFetchEnabled, isResourceTimingSupported, isWeb } from '../utils/environment';
 import { getDevServer } from './../integrations/debugsymbolicatorutils';
 import { getTransactionEventDiscardReason } from './onSpanEndUtils';
 import { observePerformanceApiSpans } from './performanceApiSpans';
 import { addDefaultOpForSpanFrom, addThreadInfoToSpan, defaultIdleOptions } from './span';
+import { observeTouchLatency } from './touchLatency';
 
 export const INTEGRATION_NAME = 'ReactNativeTracing';
 
@@ -192,6 +195,10 @@ export const reactNativeTracingIntegration = (
         ignorePerformanceApiSpans: finalOptions.ignorePerformanceApiSpans ?? [],
         idleTimeoutMs: finalOptions.idleTimeoutMs,
       });
+    }
+
+    if ((client.getOptions() as ReactNativeClientOptions).enableUserInteractionTracing) {
+      observeTouchLatency(client);
     }
   };
 

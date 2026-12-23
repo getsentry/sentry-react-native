@@ -2,6 +2,8 @@ import type { Client } from '@sentry/core';
 
 import { dateTimestampInSeconds, debug, timestampInSeconds } from '@sentry/core';
 
+import type { RawPerformanceEntry } from './worldwide';
+
 import { RN_GLOBAL_OBJ } from './worldwide';
 
 export interface ObservedEntry {
@@ -12,6 +14,10 @@ export interface ObservedEntry {
   /** In seconds, on the `Date.now()` clock that breadcrumbs use. It can drift from the SDK clock. */
   startDateTimestamp: number;
   durationMs: number;
+  /** In seconds, on the SDK clock. Only `event` entries have it. */
+  processingStart?: number;
+  /** In seconds, on the SDK clock. Only `event` entries have it. */
+  processingEnd?: number;
 }
 
 /**
@@ -51,6 +57,7 @@ export const observePerformanceEntries = (
   logPrefix: string,
   entryTypes: string[],
   onEntries: (entries: ObservedEntry[], pending: boolean) => void,
+  { durationThreshold }: { durationThreshold?: number } = {},
 ): (() => void) | undefined => {
   const { PerformanceObserver, performance } = RN_GLOBAL_OBJ;
   if (!PerformanceObserver || !performance) {
@@ -58,26 +65,27 @@ export const observePerformanceEntries = (
   }
 
   try {
-    const convert = (
-      entries: ReadonlyArray<{ name?: string; entryType?: string; startTime: number; duration: number }>,
-    ): ObservedEntry[] => {
+    const convert = (entries: ReadonlyArray<RawPerformanceEntry>): ObservedEntry[] => {
       // Entry times use the `performance.now()` clock. Converting them relative to now matches the SDK
       // timestamps also when the SDK ignores an unreliable `performance.timeOrigin`.
       const nowSeconds = timestampInSeconds();
       const nowDateSeconds = dateTimestampInSeconds();
       const nowMs = performance.now();
-      return entries.map(({ name = '', entryType = '', startTime, duration }) => ({
+      const toSeconds = (time: number): number => nowSeconds - (nowMs - time) / 1000;
+      return entries.map(({ name = '', entryType = '', startTime, duration, processingStart, processingEnd }) => ({
         name,
         entryType,
-        startTimestamp: nowSeconds - (nowMs - startTime) / 1000,
+        startTimestamp: toSeconds(startTime),
         startDateTimestamp: nowDateSeconds - (nowMs - startTime) / 1000,
         durationMs: duration,
+        ...(processingStart !== undefined && { processingStart: toSeconds(processingStart) }),
+        ...(processingEnd !== undefined && { processingEnd: toSeconds(processingEnd) }),
       }));
     };
 
     const observer = new PerformanceObserver(list => onEntries(convert(list.getEntries()), false));
     for (const type of entryTypes) {
-      observer.observe({ type, buffered: true });
+      observer.observe({ type, buffered: true, ...(durationThreshold !== undefined && { durationThreshold }) });
     }
     client.on('close', () => observer.disconnect());
 

@@ -19,3 +19,5 @@ export const SPAN_ORIGIN_AUTO_RESOURCE_EXPO_ASSET = 'auto.resource.expo_asset';
 export const SPAN_ORIGIN_AUTO_EXPO_UPDATES = 'auto.expo.updates';
 
 export const SPAN_ORIGIN_AUTO_UI_PERFORMANCE_API = 'auto.ui.performance_api';
+
+export const SPAN_ORIGIN_AUTO_UI_EVENT_TIMING = 'auto.ui.event_timing';
