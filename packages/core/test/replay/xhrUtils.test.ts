@@ -103,6 +103,61 @@ describe('xhrUtils', () => {
   });
 
   describe('makeEnrichXhrBreadcrumbsForMobileReplay', () => {
+    it('scrubs request and response bodies before adding network details', () => {
+      const scrub = jest.fn((body: string) => body.replace(/test-input|true/g, '[redacted]'));
+      const enrich = makeEnrichXhrBreadcrumbsForMobileReplay({ ...getCaptureAllOptions(), beforeNetworkBody: scrub });
+      const breadcrumb: Breadcrumb = { category: 'xhr', data: { url: 'https://api.example.com/users' } };
+      enrich(breadcrumb, getValidXhrHint());
+      expect(breadcrumb.data?.request).toEqual(expect.objectContaining({ body: '[redacted]' }));
+      expect(breadcrumb.data?.response).toEqual(expect.objectContaining({ body: '{"ok":[redacted]}' }));
+      expect(scrub).toHaveBeenCalledWith('test-input', { url: 'https://api.example.com/users', type: 'request' });
+      expect(scrub).toHaveBeenCalledWith('{"ok":true}', { url: 'https://api.example.com/users', type: 'response' });
+    });
+
+    it('drops bodies when the scrubber returns null', () => {
+      const enrich = makeEnrichXhrBreadcrumbsForMobileReplay({
+        ...getCaptureAllOptions(),
+        beforeNetworkBody: () => null,
+      });
+      const breadcrumb: Breadcrumb = { category: 'xhr', data: { url: 'https://api.example.com/users' } };
+      enrich(breadcrumb, getValidXhrHint());
+      expect(breadcrumb.data?.request?.body).toBeUndefined();
+      expect(breadcrumb.data?.response?.body).toBeUndefined();
+    });
+
+    it('drops bodies when the scrubber throws', () => {
+      const enrich = makeEnrichXhrBreadcrumbsForMobileReplay({
+        ...getCaptureAllOptions(),
+        beforeNetworkBody: () => {
+          throw new Error('scrub failed');
+        },
+      });
+      const breadcrumb: Breadcrumb = { category: 'xhr', data: { url: 'https://api.example.com/users' } };
+      enrich(breadcrumb, getValidXhrHint());
+      expect(breadcrumb.data?.request?.body).toBeUndefined();
+      expect(breadcrumb.data?.response?.body).toBeUndefined();
+    });
+
+    it('drops scrubbed output exceeding the body size limit', () => {
+      const enrich = makeEnrichXhrBreadcrumbsForMobileReplay({
+        ...getCaptureAllOptions(),
+        beforeNetworkBody: () => 'x'.repeat(200_000),
+      });
+      const breadcrumb: Breadcrumb = { category: 'xhr', data: { url: 'https://api.example.com/users' } };
+      enrich(breadcrumb, getValidXhrHint());
+      expect(breadcrumb.data?.request?.body).toBe('[MAX_BODY_SIZE_EXCEEDED]');
+      expect(breadcrumb.data?.response?.body).toBe('[MAX_BODY_SIZE_EXCEEDED]');
+    });
+
+    it('drops truncated bodies before calling the scrubber', () => {
+      const scrub = jest.fn((body: string) => body);
+      const enrich = makeEnrichXhrBreadcrumbsForMobileReplay({ ...getCaptureAllOptions(), beforeNetworkBody: scrub });
+      const breadcrumb: Breadcrumb = { category: 'xhr', data: { url: 'https://api.example.com/users' } };
+      enrich(breadcrumb, { ...getValidXhrHint(), input: 'x'.repeat(200_000) });
+      expect(breadcrumb.data?.request?.body).toBe('[MAX_BODY_SIZE_EXCEEDED]');
+      expect(scrub).not.toHaveBeenCalledWith(expect.stringContaining('xxx'), expect.anything());
+    });
+
     it('captures request and response when url matches allow list', () => {
       const enrich = makeEnrichXhrBreadcrumbsForMobileReplay({
         allowUrls: ['api.example.com'],
@@ -573,6 +628,13 @@ describe('xhrUtils', () => {
       responseBodySize: body.length,
     });
 
+    it('scrubs asynchronously resolved response bodies', () => {
+      const options = { ...getCaptureAllOptions(), beforeNetworkBody: (body: string) => body.replace('true', 'false') };
+      const hint = getBlobXhrHint();
+      const breadcrumb: Breadcrumb = { category: 'xhr', data: { url: 'https://api.example.com/users' } };
+      const result = buildResolvedNetworkBreadcrumb(breadcrumb, hint, getResolved('{"ok":true}'), options);
+      expect(result.data?.response).toEqual(expect.objectContaining({ body: '{"ok":false}' }));
+    });
     it('returns a copy, leaving the original breadcrumb untouched', () => {
       const hint = getBlobXhrHint();
       const original: Breadcrumb = { category: 'xhr', timestamp: 42, data: { url: 'https://api.example.com/users' } };

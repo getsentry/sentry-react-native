@@ -22,8 +22,10 @@ import type { ReactNativeClientOptions } from '../src/js/options';
 
 import { ReactNativeClient } from '../src/js/client';
 import { uiProfilingIntegration } from '../src/js/profiling/uiProfilingIntegration';
+import { mobileReplayIntegration } from '../src/js/replay/mobilereplay';
 import { startIdleNavigationSpan } from '../src/js/tracing/span';
 import { NativeTransport } from '../src/js/transports/native';
+import * as environment from '../src/js/utils/environment';
 import { SDK_NAME, SDK_PACKAGE_NAME, SDK_VERSION } from '../src/js/version';
 import { NATIVE } from '../src/js/wrapper';
 import {
@@ -192,6 +194,22 @@ describe('Tests ReactNativeClient', () => {
 
     afterEach(() => {
       jest.restoreAllMocks();
+    });
+
+    test('does not send the replay body callback across the native bridge', () => {
+      const initNativeSdk = jest.spyOn(NATIVE, 'initNativeSdk');
+      initNativeSdk.mockClear();
+      jest.spyOn(environment, 'notMobileOs').mockReturnValue(false);
+      jest.spyOn(environment, 'isExpoGo').mockReturnValue(false);
+      const beforeNetworkBody = (body: string) => body;
+      const replay = mobileReplayIntegration({ beforeNetworkBody, networkDetailAllowUrls: ['example.com'] });
+      replay.setup = () => {};
+      initClient([replay]);
+      const nativeOptions = initNativeSdk.mock.calls[0]?.[0];
+      expect(nativeOptions?.mobileReplayOptions).toEqual(
+        expect.objectContaining({ networkDetailAllowUrls: ['example.com'] }),
+      );
+      expect(nativeOptions?.mobileReplayOptions).not.toHaveProperty('beforeNetworkBody');
     });
 
     test('passes profilingOptions to native when uiProfilingIntegration is installed', () => {

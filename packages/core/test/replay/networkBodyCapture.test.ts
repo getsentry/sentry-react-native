@@ -22,6 +22,7 @@ jest.mock('../../src/js/wrapper');
  * to `scope.addBreadcrumb`.
  */
 describe('Mobile Replay async network body capture (end to end)', () => {
+  let scrubBody: (body: string) => string;
   const flushMicrotasks = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
 
   const getBlobXhrHint = (body = '{"ok":true}', contentType = 'application/json'): BreadcrumbHint =>
@@ -43,6 +44,7 @@ describe('Mobile Replay async network body capture (end to end)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    scrubBody = body => body;
     jest.spyOn(environment, 'isExpoGo').mockReturnValue(false);
     jest.spyOn(environment, 'notMobileOs').mockReturnValue(false);
     installFileReader();
@@ -54,6 +56,7 @@ describe('Mobile Replay async network body capture (end to end)', () => {
 
     mobileReplayIntegration({
       networkDetailAllowUrls: ['api.example.com'],
+      beforeNetworkBody: body => scrubBody(body),
     }).setup?.(client);
   });
 
@@ -80,6 +83,19 @@ describe('Mobile Replay async network body capture (end to end)', () => {
     expect(synced.data?.response).toMatchObject({ body: '{"ok":true}' });
     expect(synced.data?.request).toMatchObject({ headers: { 'content-type': 'application/json' } });
     expect(synced.timestamp).toBe(onScope?.timestamp);
+  });
+
+  it('scrubs a fetch-style Blob response before syncing it to native', async () => {
+    scrubBody = body => body.replace('secret', '[redacted]');
+    SentryCore.addBreadcrumb(
+      { category: 'xhr', data: { url: 'https://api.example.com/users' } },
+      getBlobXhrHint('{"token":"secret"}'),
+    );
+    expect(NATIVE.addBreadcrumb).not.toHaveBeenCalled();
+    await flushMicrotasks();
+    expect(NATIVE.addBreadcrumb).toHaveBeenCalledTimes(1);
+    const synced = (NATIVE.addBreadcrumb as jest.Mock).mock.calls[0][0] as Breadcrumb;
+    expect(synced.data?.response).toMatchObject({ body: '{"token":"[redacted]"}' });
   });
 
   it('syncs synchronously and does not defer for a text response', async () => {

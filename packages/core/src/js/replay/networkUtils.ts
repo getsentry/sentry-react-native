@@ -75,6 +75,7 @@ export interface ResolvedNetworkOptions {
   allowUrls: (string | RegExp)[];
   denyUrls: (string | RegExp)[];
   captureBodies: boolean;
+  beforeNetworkBody?: (body: string, context: { url: string; type: 'request' | 'response' }) => string | null;
   requestHeaders: string[];
   responseHeaders: string[];
 }

@@ -763,6 +763,10 @@ export interface MobileReplayOptions {
     avoidForegroundResumeHang?: boolean;
     avoidForegroundResumeHangDelayMs?: number;
     beforeErrorSampling?: (event: Event_2, hint: EventHint) => boolean;
+    beforeNetworkBody?: (body: string, context: {
+        url: string;
+        type: 'request' | 'response';
+    }) => string | null;
     captureSurfaceViews?: boolean;
     // @deprecated
     enableExperimentalViewRenderer?: boolean;

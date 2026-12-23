@@ -121,8 +121,9 @@ function enrichXhrBreadcrumb(
       input,
       resolved ? resolved.requestHeaders : xhr.__sentry_xhr_v3__?.request_headers,
       networkOptions,
+      url!,
     );
-    response = _buildResponseDetails(xhr, networkOptions, resolved);
+    response = _buildResponseDetails(xhr, networkOptions, resolved, url!);
   }
 
   breadcrumb.data = dropUndefinedKeys({
@@ -140,12 +141,13 @@ function _buildRequestDetails(
   input: RequestBody | undefined,
   requestHeaders: Record<string, string> | undefined,
   networkOptions: ResolvedNetworkOptions,
+  url: string,
 ): NetworkBreadcrumbSide | undefined {
   const headers = filterHeaders(requestHeaders, networkOptions.requestHeaders);
 
   let body: NetworkBody | undefined;
   if (networkOptions.captureBodies) {
-    body = getBodyString(input);
+    body = _scrubBody(getBodyString(input), networkOptions, url, 'request');
   }
 
   return _toBreadcrumbSide(headers, body);
@@ -155,18 +157,44 @@ function _buildResponseDetails(
   xhr: XMLHttpRequest & SentryWrappedXMLHttpRequest,
   networkOptions: ResolvedNetworkOptions,
   resolved: ResolvedXhrResponse | undefined,
+  url: string,
 ): NetworkBreadcrumbSide | undefined {
   const rawHeaders = resolved ? resolved.rawResponseHeaders : _getAllResponseHeaders(xhr);
   const headers = filterHeaders(parseAllResponseHeaders(rawHeaders), networkOptions.responseHeaders);
 
   let body: NetworkBody | undefined;
   if (networkOptions.captureBodies) {
-    body = resolved ? resolved.body : _getResponseBodyString(xhr);
+    body = _scrubBody(resolved ? resolved.body : _getResponseBodyString(xhr), networkOptions, url, 'response');
   }
 
   return _toBreadcrumbSide(headers, body);
 }
 
+function _scrubBody(
+  body: NetworkBody | undefined,
+  options: ResolvedNetworkOptions,
+  url: string,
+  type: 'request' | 'response',
+): NetworkBody | undefined {
+  if (!options.beforeNetworkBody || body?.body === undefined) {
+    return body;
+  }
+  if (body._meta?.warnings?.includes('MAX_BODY_SIZE_EXCEEDED')) {
+    return { _meta: body._meta };
+  }
+  try {
+    const scrubbed = options.beforeNetworkBody(body.body, { url, type });
+    if (typeof scrubbed !== 'string') {
+      return undefined;
+    }
+    if (scrubbed.length > NETWORK_BODY_MAX_SIZE) {
+      return { _meta: { warnings: ['MAX_BODY_SIZE_EXCEEDED'] } };
+    }
+    return { ...body, body: scrubbed };
+  } catch {
+    return undefined;
+  }
+}
 function _getAllResponseHeaders(xhr: XMLHttpRequest): string | null {
   try {
     return xhr.getAllResponseHeaders();

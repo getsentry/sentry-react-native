@@ -253,6 +253,14 @@ export interface MobileReplayOptions {
    * @default true
    */
   networkCaptureBodies?: boolean;
+  /**
+   * Scrub captured JavaScript XHR and fetch bodies before they are sent to native
+   * replay. Return null to drop a body. If the callback throws, returns a
+   * non-string value, or the input or output exceeds the size limit, the body
+   * is dropped.
+   * This callback does not scrub network traffic captured by native SDKs.
+   */
+  beforeNetworkBody?: (body: string, context: { url: string; type: 'request' | 'response' }) => string | null;
 
   /**
    * Additional request headers (case-insensitive names) to capture for matched
@@ -665,6 +673,7 @@ export const mobileReplayIntegration = (initOptions: MobileReplayOptions = defau
       allowUrls: options.networkDetailAllowUrls ?? [],
       denyUrls: options.networkDetailDenyUrls ?? [],
       captureBodies: options.networkCaptureBodies ?? true,
+      beforeNetworkBody: options.beforeNetworkBody,
       requestHeaders: options.networkRequestHeaders ?? [],
       responseHeaders: options.networkResponseHeaders ?? [],
     };

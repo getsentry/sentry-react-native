@@ -257,6 +257,8 @@ export class ReactNativeClient extends Client<ReactNativeClientOptions> {
     } = this._options._experiments ?? {};
     /* oxlint-enable typescript-eslint(no-unused-vars) */
 
+    const nativeReplayOptions = { ...mobileReplay?.options };
+    delete nativeReplayOptions.beforeNetworkBody;
     NATIVE.initNativeSdk({
       ...this._options,
       _experiments: experiments,
@@ -264,7 +266,7 @@ export class ReactNativeClient extends Client<ReactNativeClientOptions> {
       devServerUrl: getDevServer()?.url || '',
       mobileReplayOptions: mobileReplay
         ? {
-            ...mobileReplay.options,
+            ...nativeReplayOptions,
             // RegExp patterns can't cross the bridge; forward string sources so the
             // native SDK can emit the rrweb options event that drives frontend rendering.
             networkDetailAllowUrls: serializeNetworkDetailUrlsForNative(mobileReplay.options.networkDetailAllowUrls),
