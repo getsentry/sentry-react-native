@@ -351,6 +351,27 @@ describe('ReactNativeErrorHandlers', () => {
         expect(defaultHandler).toHaveBeenCalledTimes(1);
       });
 
+      test('does not bound the flush of a non-fatal error', async () => {
+        jest.useFakeTimers();
+        client.getOptions().shutdownTimeout = 100;
+        let settleFlush: (value: boolean) => void = () => {};
+        const flush = jest
+          .spyOn(client, 'flush')
+          .mockReturnValue(new Promise<boolean>(resolve => (settleFlush = resolve)));
+        const integration = reactNativeErrorHandlersIntegration();
+        integration.setupOnce!();
+        const error = new Error('Boom');
+
+        await errorHandlerCallback!(error, false);
+        await jest.advanceTimersByTimeAsync(1000);
+        expect(flush).toHaveBeenCalledWith(100);
+        expect(defaultHandler).not.toHaveBeenCalled();
+
+        settleFlush(true);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(defaultHandler.mock.calls).toEqual([[error, false]]);
+      });
+
       test('reports the fatal when the capture fails', async () => {
         jest.spyOn(client, 'eventFromException').mockRejectedValueOnce(new Error('Capture failed'));
         const integration = reactNativeErrorHandlersIntegration();
