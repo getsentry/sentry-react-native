@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/getsentry/sentry-release-registry/master/schemas/sdk-metadata.schema.json",
+  "name": "Sentry React Native",
+  "main_docs_url": "https://docs.sentry.io/platforms/react-native",
+  "platforms": ["expo", "react-native"],
+  "includes": ["sentry.cocoa", "sentry.java.android", "sentry.javascript.browser", "sentry.javascript.react"],
+  "categories": ["mobile"],
+  "features": {
+    "crons": {
+      "availability": null,
+      "available-with-version": null
+    },
+    "errors": {
+      "availability": "GA",
+      "available-with-version": "1.0.0"
+    },
+    "performance": {
+      "availability": "GA",
+      "available-with-version": "2.2.0"
+    },
+    "profiling": {
+      "availability": "beta",
+      "available-with-version": "5.8.0"
+    },
+    "session-replay": {
+      "availability": null,
+      "available-with-version": null
+    }
+  }
+}
