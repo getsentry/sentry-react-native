@@ -1,4 +1,4 @@
-import type { EventHint, Integration, SeverityLevel } from '@sentry/core';
+import type { Client, EventHint, Integration, SeverityLevel } from '@sentry/core';
 
 import {
   addExceptionMechanism,
@@ -175,8 +175,7 @@ function setupErrorUtilsGlobalHandler(): void {
     }
   };
 
-  // oxlint-disable-next-line typescript-eslint(no-explicit-any)
-  const handleError = async (error: any, isFatal: boolean | undefined, report: () => void): Promise<void> => {
+  const handleError = async (error: unknown, isFatal: boolean | undefined, report: () => void): Promise<void> => {
     // We want to handle fatals, but only in production mode.
     const shouldHandleFatal = isFatal && !__DEV__;
     if (shouldHandleFatal) {
@@ -187,6 +186,23 @@ function setupErrorUtilsGlobalHandler(): void {
       handlingFatal = true;
     }
 
+    try {
+      await captureAndReport(error, isFatal, report, shouldHandleFatal);
+    } catch (e) {
+      if (shouldHandleFatal) {
+        handlingFatal = false;
+      }
+      throw e;
+    }
+  };
+
+  const captureAndReport = async (
+    // oxlint-disable-next-line typescript-eslint(no-explicit-any)
+    error: any,
+    isFatal: boolean | undefined,
+    report: () => void,
+    shouldHandleFatal: boolean | undefined,
+  ): Promise<void> => {
     const client = getClient();
 
     if (!client) {
@@ -249,7 +265,8 @@ function setupErrorUtilsGlobalHandler(): void {
       return;
     }
 
-    void client.flush((client.getOptions() as ReactNativeClientOptions).shutdownTimeout || 2000).then(
+    const timeout = (client.getOptions() as ReactNativeClientOptions).shutdownTimeout || 2000;
+    void (shouldHandleFatal ? flushWithTimeout(client, timeout) : client.flush(timeout)).then(
       () => {
         // Re-check subscribers *after* the flush. The flush can take up to the
         // configured shutdownTimeout (default 2s); a boundary could mount or
@@ -282,9 +299,28 @@ function setupErrorUtilsGlobalHandler(): void {
     );
   };
 
+  // React Native must get the error once, even when Sentry fails to capture it.
+  const handleAndReportOnce = (
+    error: unknown,
+    isFatal: boolean | undefined,
+    reportToReactNative: () => void,
+  ): Promise<void> => {
+    let reported = false;
+    const report = (): void => {
+      if (!reported) {
+        reported = true;
+        reportToReactNative();
+      }
+    };
+    return handleError(error, isFatal, report).catch((e: unknown) => {
+      debug.error('[ReactNativeErrorHandlers] Failed to handle the error.', e);
+      forward(error, isFatal, report);
+    });
+  };
+
   // oxlint-disable-next-line typescript-eslint(no-explicit-any), typescript-eslint(no-unsafe-member-access)
   errorUtils.setGlobalHandler((error: any, isFatal?: boolean) =>
-    handleError(error, isFatal, () => defaultHandler(error, isFatal)),
+    handleAndReportOnce(error, isFatal, () => defaultHandler(error, isFatal)),
   );
 
   // Since React 19 (React Native 0.78), a render error that no error boundary catches skips ErrorUtils.
@@ -297,20 +333,34 @@ function setupErrorUtilsGlobalHandler(): void {
         originalHandleException(error, isFatal);
         return;
       }
-      // React Native must get the fatal once, even when Sentry fails to capture it.
-      let reported = false;
-      const report = (): void => {
-        if (!reported) {
-          reported = true;
-          originalHandleException(error, isFatal);
-        }
-      };
-      handleError(error, isFatal, report).catch((e: unknown) => {
-        debug.error('[ReactNativeErrorHandlers] Failed to handle the fatal error.', e);
-        forward(error, isFatal, report);
-      });
+      // oxlint-disable-next-line typescript-eslint(no-floating-promises)
+      handleAndReportOnce(error, isFatal, () => originalHandleException(error, isFatal));
     });
   }
+}
+
+/**
+ * Flushes the client, but resolves after `timeout` milliseconds at the latest.
+ *
+ * `Client.flush` counts its timeout in `setTimeout(1)` ticks. On React Native a short timer fires once per frame,
+ * so a flush whose events never finish processing would hold the fatal back for `timeout` frames (about 33 s at 60 Hz).
+ */
+function flushWithTimeout(client: Client, timeout: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<boolean>(resolve => {
+    timer = setTimeout(() => resolve(false), timeout);
+  });
+  const flushed = Promise.resolve(client.flush(timeout)).then(
+    result => {
+      clearTimeout(timer);
+      return result;
+    },
+    (reason: unknown) => {
+      clearTimeout(timer);
+      throw reason;
+    },
+  );
+  return Promise.race([flushed, timedOut]);
 }
 
 /**
