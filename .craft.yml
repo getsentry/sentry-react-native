@@ -10,6 +10,7 @@ targets:
   - name: registry
     sdks:
       npm:@sentry/react-native:
+        metadata: sentry-registry.json
         includeNames: /^sentry-react-native-\d.*\.tgz$/
       npm:@sentry/expo-upload-sourcemaps:
         name: '@sentry/expo-upload-sourcemaps'
