@@ -23,8 +23,8 @@
       "available-with-version": "5.8.0"
     },
     "session-replay": {
-      "availability": null,
-      "available-with-version": null
+      "availability": "GA",
+      "available-with-version": "6.5.0"
     }
   }
 }
