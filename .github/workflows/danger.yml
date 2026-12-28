@@ -8,7 +8,7 @@ jobs:
   danger:
     runs-on: ubuntu-latest
     steps:
-      - uses: getsentry/github-workflows/danger@aae3bd4586568210ede565eaee2a9b3618ea3efd
+      - uses: getsentry/github-workflows/danger@07c1f85c2d37945ef3143ce9fbd4c31ec14fdb01
         with:
           extra-dangerfile: scripts/check-additional-danger.js
           extra-install-packages: "curl unzip openjdk-17-jre-headless"
