@@ -90,6 +90,34 @@ describe('sentry-xcode-debug-files.sh', () => {
     expect(result.stdout).toContain('Upload failed: API error');
   });
 
+  it('prefixes every line of multiline failure output with warning when SENTRY_ALLOW_FAILURE=true', () => {
+    const result = runScript({
+      MOCK_CLI_EXIT_CODE: '1',
+      MOCK_CLI_OUTPUT: '> Found 2 debug information files\nerror: API request failed',
+      SENTRY_ALLOW_FAILURE: 'true',
+      SENTRY_DSYM_WAIT_ENABLED: 'false',
+    });
+
+    expect(result.exitCode).toBe(0);
+    const lines = result.stdout.split('\n');
+    expect(lines).toContain('warning: sentry-cli - > Found 2 debug information files');
+    expect(lines).toContain('warning: sentry-cli - error: API request failed');
+    expect(lines.some(line => /^error:/i.test(line))).toBe(false);
+  });
+
+  it('prefixes every line of multiline failure output with error when SENTRY_ALLOW_FAILURE is not set', () => {
+    const result = runScript({
+      MOCK_CLI_EXIT_CODE: '1',
+      MOCK_CLI_OUTPUT: '> Found 2 debug information files\nerror: API request failed',
+      SENTRY_DSYM_WAIT_ENABLED: 'false',
+    });
+
+    expect(result.exitCode).toBe(0);
+    const lines = result.stdout.split('\n');
+    expect(lines).toContain('error: sentry-cli - > Found 2 debug information files');
+    expect(lines).toContain('error: sentry-cli - error: API request failed');
+  });
+
   it('exits with 0 but prints error when SENTRY_ALLOW_FAILURE not set and upload fails', () => {
     const result = runScript({
       MOCK_CLI_EXIT_CODE: '1',
