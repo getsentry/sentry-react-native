@@ -224,10 +224,10 @@ else
   else
     if [ "$SENTRY_ALLOW_FAILURE" == true ]; then
       echo "warning: sentry-cli - Debug files upload failed, but continuing build because SENTRY_ALLOW_FAILURE=true"
-      echo "warning: sentry-cli - $SENTRY_UPLOAD_COMMAND_OUTPUT"
+      echo "$SENTRY_UPLOAD_COMMAND_OUTPUT" | awk '{print "warning: sentry-cli - " $0}'
     else
       echo "error: sentry-cli - To disable native debug files auto upload, set SENTRY_DISABLE_AUTO_UPLOAD=true in your environment variables. Or to allow failing upload, set SENTRY_ALLOW_FAILURE=true"
-      echo "error: sentry-cli - $SENTRY_UPLOAD_COMMAND_OUTPUT"
+      echo "$SENTRY_UPLOAD_COMMAND_OUTPUT" | awk '{print "error: sentry-cli - " $0}'
     fi
   fi
   set -x -e # re-enable

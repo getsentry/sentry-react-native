@@ -6,6 +6,12 @@
 > make sure you follow our [migration guide](https://docs.sentry.io/platforms/react-native/migration/) first.
 <!-- prettier-ignore-end -->
 
+## Unreleased
+
+### Fixes
+
+- Prefix every line of failed iOS debug files upload output so `SENTRY_ALLOW_FAILURE=true` does not fail Xcode builds on multiline errors ([#7281](https://github.com/getsentry/sentry-react-native/pull/7281))
+
 ## 8.41.0
 
 ### Features
