@@ -20,15 +20,6 @@ import { reactNativeTracingIntegration } from '../../src/js/tracing/reactnativet
 import { isExpoFetchEnabled, isResourceTimingSupported, isWeb } from '../../src/js/utils/environment';
 import { setupTestClient } from '../mocks/client';
 
-jest.mock('../../src/js/tracing/utils', () => {
-  const originalUtils = jest.requireActual('../../src/js/tracing/utils');
-
-  return {
-    ...originalUtils,
-    getTimeOriginMilliseconds: jest.fn(),
-  };
-});
-
 jest.mock('@sentry/core', () => {
   const originalUtils = jest.requireActual('@sentry/core');
 

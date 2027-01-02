@@ -57,19 +57,6 @@ export function getTransactionEventDiscardReason(event: Event): SentryDiscardRea
  */
 const IOS_INACTIVE_CANCEL_DELAY_MS = 5_000;
 
-/**
- * Hooks on span end event to execute a callback when the span ends.
- */
-export function onThisSpanEnd(client: Client, span: Span, callback: (span: Span) => void): void {
-  const unsubscribe = client.on('spanEnd', (endedSpan: Span) => {
-    if (span !== endedSpan) {
-      return;
-    }
-    unsubscribe();
-    callback(endedSpan);
-  });
-}
-
 export const adjustTransactionDuration = (client: Client, span: Span, maxDurationMs: number): void => {
   if (!isRootSpan(span)) {
     debug.warn('Not sampling empty back spans only works for Sentry Transactions (Root Spans).');

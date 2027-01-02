@@ -1,18 +1,10 @@
-import type {
-  BaseTransportOptions,
-  Envelope,
-  PromiseBuffer,
-  Transport,
-  TransportMakeRequestResponse,
-} from '@sentry/core';
+import type { Envelope, PromiseBuffer, Transport, TransportMakeRequestResponse } from '@sentry/core';
 
 import { makePromiseBuffer } from '@sentry/core';
 
 import { NATIVE } from '../wrapper';
 
 export const DEFAULT_BUFFER_SIZE = 30;
-
-export type BaseNativeTransport = BaseTransportOptions;
 
 export interface BaseNativeTransportOptions {
   bufferSize?: number;
