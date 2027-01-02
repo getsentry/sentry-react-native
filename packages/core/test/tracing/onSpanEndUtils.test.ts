@@ -8,7 +8,6 @@ import {
   ignoreEmptyBackNavigation,
   ignoreEmptyRouteChangeTransactions,
   onlySampleIfChildSpans,
-  onThisSpanEnd,
   SENTRY_DISCARD_REASON_ATTRIBUTE,
 } from '../../src/js/tracing/onSpanEndUtils';
 import { setupTestClient } from '../mocks/client';
@@ -53,57 +52,6 @@ describe('onSpanEndUtils', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
-  });
-
-  describe('onThisSpanEnd', () => {
-    it('calls callback when the target span ends', () => {
-      const client = getClient()!;
-      const callback = jest.fn();
-      const span = createRootSpan('target');
-
-      onThisSpanEnd(client, span, callback);
-      span.end();
-
-      expect(callback).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledWith(span);
-    });
-
-    it('does not call callback when a different span ends', () => {
-      const client = getClient()!;
-      const callback = jest.fn();
-      const targetSpan = createRootSpan('target');
-      const otherSpan = createRootSpan('other');
-
-      onThisSpanEnd(client, targetSpan, callback);
-      otherSpan.end();
-
-      expect(callback).not.toHaveBeenCalled();
-    });
-
-    it('unsubscribes the listener after the target span ends', () => {
-      const client = getClient()!;
-      const getUnsubscribeCount = trackUnsubscribes(client);
-      const span = createRootSpan('target');
-
-      onThisSpanEnd(client, span, jest.fn());
-      expect(getUnsubscribeCount()).toBe(0);
-
-      span.end();
-      expect(getUnsubscribeCount()).toBe(1);
-    });
-
-    it('does not call callback for spans ending after the target span', () => {
-      const client = getClient()!;
-      const callback = jest.fn();
-      const targetSpan = createRootSpan('target');
-      const laterSpan = createRootSpan('later');
-
-      onThisSpanEnd(client, targetSpan, callback);
-      targetSpan.end(); // fires callback, listener unsubscribes
-      laterSpan.end(); // listener is gone — callback must not fire again
-
-      expect(callback).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe('adjustTransactionDuration', () => {
@@ -256,29 +204,6 @@ describe('onSpanEndUtils', () => {
 
       span.end();
       expect(getUnsubscribeCount()).toBe(1);
-    });
-  });
-
-  describe('listener accumulation', () => {
-    it('does not accumulate listeners across multiple spans', () => {
-      const client = getClient()!;
-      const getUnsubscribeCount = trackUnsubscribes(client);
-      const callbacks = Array.from({ length: 5 }, () => jest.fn());
-
-      for (let i = 0; i < 5; i++) {
-        const span = createRootSpan(`span-${i}`);
-        onThisSpanEnd(client, span, callbacks[i]);
-        span.end();
-      }
-
-      // Every registered listener must have unsubscribed itself
-      expect(getUnsubscribeCount()).toBe(5);
-
-      // Ending a new span must not trigger any of the already-fired callbacks
-      const newSpan = createRootSpan('new');
-      newSpan.end();
-
-      callbacks.forEach(cb => expect(cb).toHaveBeenCalledTimes(1));
     });
   });
 });

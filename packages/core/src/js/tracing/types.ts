@@ -1,5 +1,3 @@
-import type { Span } from '@sentry/core';
-
 export interface ReactNavigationRoute {
   name: string;
   key: string;
@@ -10,17 +8,3 @@ export interface ReactNavigationRoute {
 export interface ReactNavigationCurrentRoute extends ReactNavigationRoute {
   hasBeenSeen: boolean;
 }
-
-export type RouteChangeContextData = {
-  previousRoute?: {
-    [key: string]: unknown;
-    name: string;
-  } | null;
-  route: {
-    [key: string]: unknown;
-    name: string;
-    hasBeenSeen: boolean;
-  };
-};
-
-export type BeforeNavigate = (context: Span) => void;

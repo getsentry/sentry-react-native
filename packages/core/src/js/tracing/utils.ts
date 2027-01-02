@@ -1,12 +1,4 @@
-import type {
-  Event,
-  MeasurementUnit,
-  Measurements,
-  Span,
-  SpanJSON,
-  StartSpanOptions,
-  TransactionSource,
-} from '@sentry/core';
+import type { Event, MeasurementUnit, Measurements, Span, SpanJSON, StartSpanOptions } from '@sentry/core';
 
 import {
   debug,
@@ -26,20 +18,8 @@ import {
 
 import { RN_GLOBAL_OBJ } from '../utils/worldwide';
 
-export const defaultTransactionSource: TransactionSource = 'component';
-export const customTransactionSource: TransactionSource = 'custom';
-
 /** The client hook that an idle span emits before it ends and trims its end to its last child. */
 export const BEFORE_IDLE_SPAN_END_HOOK = 'beforeIdleSpanEnd';
-
-const timeOriginMilliseconds = Date.now();
-
-/**
- * Returns the timestamp where the JS global scope was initialized.
- */
-export function getTimeOriginMilliseconds(): number {
-  return timeOriginMilliseconds;
-}
 
 /**
  * Sets the duration of the span as a measurement.

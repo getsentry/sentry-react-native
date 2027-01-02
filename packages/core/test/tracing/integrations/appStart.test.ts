@@ -48,7 +48,6 @@ import {
   SEMANTIC_ATTRIBUTE_APP_VITALS_START_VALUE,
 } from '../../../src/js/tracing/semanticAttributes';
 import { SPAN_THREAD_NAME, SPAN_THREAD_NAME_MAIN, startIdleNavigationSpan } from '../../../src/js/tracing/span';
-import { getTimeOriginMilliseconds } from '../../../src/js/tracing/utils';
 import { RN_GLOBAL_OBJ } from '../../../src/js/utils/worldwide';
 import { NATIVE } from '../../../src/js/wrapper';
 import { mockAppRegistryIntegration } from '../../mocks/appRegistryIntegrationMock';
@@ -72,15 +71,6 @@ jest.mock('../../../src/js/wrapper', () => {
       setCurrentScopePropagationContext: jest.fn(),
       enableNative: true,
     },
-  };
-});
-
-jest.mock('../../../src/js/tracing/utils', () => {
-  const originalUtils = jest.requireActual('../../../src/js/tracing/utils');
-
-  return {
-    ...originalUtils,
-    getTimeOriginMilliseconds: jest.fn(),
   };
 });
 
@@ -2969,7 +2959,6 @@ function mockAppStart({
     timestampMs: appStartEndTimestampMs || timeOriginMilliseconds,
     endFrames: null,
   });
-  mockFunction(getTimeOriginMilliseconds).mockReturnValue(timeOriginMilliseconds);
   mockFunction(NATIVE.fetchNativeAppStart).mockResolvedValue(mockAppStartResponse);
 
   return [timeOriginMilliseconds, appStartTimeMilliseconds];
@@ -2989,7 +2978,6 @@ function mockTooLongAppStart() {
     timestampMs: timeOriginMilliseconds,
     endFrames: null,
   });
-  mockFunction(getTimeOriginMilliseconds).mockReturnValue(timeOriginMilliseconds);
   mockFunction(NATIVE.fetchNativeAppStart).mockResolvedValue(mockAppStartResponse);
 
   return [timeOriginMilliseconds, appStartTimeMilliseconds];
@@ -3014,7 +3002,6 @@ function mockTooOldAppStart() {
     timestampMs: appStartEndTimestampMilliseconds,
     endFrames: null,
   });
-  mockFunction(getTimeOriginMilliseconds).mockReturnValue(timeOriginMilliseconds - 64000);
   mockFunction(NATIVE.fetchNativeAppStart).mockResolvedValue(mockAppStartResponse);
   // Transaction start timestamp
   mockFunction(timestampInSeconds).mockReturnValue(timeOriginMilliseconds / 1000 + 65);
@@ -3052,7 +3039,6 @@ function mockAppStartWithFirstNavigationGap({
     timestampMs: appStartEndTimestampMilliseconds,
     endFrames: null,
   });
-  mockFunction(getTimeOriginMilliseconds).mockReturnValue(appStartEndTimestampMilliseconds);
   mockFunction(NATIVE.fetchNativeAppStart).mockResolvedValue(mockAppStartResponse);
 
   return {

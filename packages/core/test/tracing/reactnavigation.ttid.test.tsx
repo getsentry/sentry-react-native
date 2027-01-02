@@ -5,12 +5,10 @@ import * as TestRenderer from '@testing-library/react-native';
 import * as React from 'react';
 
 import * as mockWrapper from '../mockWrapper';
-import * as mockedSentryEventEmitter from '../utils/mockedSentryeventemitterfallback';
 import * as mockedtimetodisplaynative from './mockedtimetodisplaynative';
 
 jest.mock('../../src/js/wrapper', () => mockWrapper);
 jest.mock('../../src/js/utils/environment');
-jest.mock('../../src/js/utils/sentryeventemitterfallback', () => mockedSentryEventEmitter);
 jest.mock('../../src/js/tracing/timetodisplaynative', () => mockedtimetodisplaynative);
 
 import * as Sentry from '../../src/js';
